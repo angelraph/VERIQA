@@ -35,6 +35,7 @@ function Sell() {
   const [mode, setMode] = useState<"cash" | "crypto">("cash");
   const [offer, setOffer] = useState<SaleOffer | null>(null);
   const [showCryptoQr, setShowCryptoQr] = useState(false);
+  const [coin, setCoin] = useState<"qusdc" | "qie">("qusdc");
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -101,7 +102,11 @@ function Sell() {
   }
 
   const payTarget = m.qieName ?? id.address;
-  const cryptoUrl = `${origin}/pay/${payTarget}${usd ? `?amount=${usd.toFixed(2)}` : ""}`;
+  const cryptoQuery = new URLSearchParams();
+  if (usd) cryptoQuery.set("amount", usd.toFixed(2));
+  if (coin === "qie") cryptoQuery.set("pay", "qie");
+  const cryptoQs = cryptoQuery.toString();
+  const cryptoUrl = `${origin}/pay/${payTarget}${cryptoQs ? `?${cryptoQs}` : ""}`;
   const cashUrl = offer ? `${origin}/c#${encodeOffer(offer)}` : "";
   const shareUrl = mode === "cash" ? cashUrl : cryptoUrl;
 
@@ -224,6 +229,23 @@ function Sell() {
                   </button>
                 ))}
               </div>
+              {mode === "crypto" && (
+                <div className="mt-4">
+                  <div className="text-xs font-medium text-ink-500">{t("sell.paysIn")}</div>
+                  <div className="mt-1.5 grid grid-cols-2 gap-2">
+                    {(["qusdc", "qie"] as const).map((c) => (
+                      <button
+                        key={c}
+                        onClick={() => setCoin(c)}
+                        className={`rounded-xl border p-2.5 text-left text-sm transition ${coin === c ? "border-violet-500 bg-violet-50" : "border-ink-200"}`}
+                      >
+                        <div className="font-semibold">{c === "qusdc" ? "QUSDC" : "QIE"}</div>
+                        <div className="text-xs text-ink-500">{c === "qusdc" ? "Dollar stablecoin" : "Swapped to QUSDC for you"}</div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               {mode === "cash" ? (
                 <Button className="mt-4 w-full py-4 text-base" disabled={units === 0n || units > CASH_CAP_UNITS} loading={busy} onClick={createCashQr}>
                   {t("sell.showQr")}

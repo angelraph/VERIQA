@@ -15,7 +15,7 @@ import { Button, Card, ErrorText, Badge } from "@/components/ui";
 import { useLang } from "@/lib/i18n";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
 
-const CATEGORIES = ["Food & groceries", "Fashion & tailoring", "Beauty & salon", "Phones & electronics", "Pharmacy", "Restaurant", "Services", "Transport", "Other"];
+import { CategoryPicker, ALL_CATEGORIES } from "@/components/app/CategoryPicker";
 
 export default function OnboardPage() {
   const router = useRouter();
@@ -24,7 +24,7 @@ export default function OnboardPage() {
   const [currency, setCurrency] = useCurrency();
   const { t } = useLang();
   const [name, setName] = useState("");
-  const [category, setCategory] = useState(CATEGORIES[0]);
+  const [category, setCategory] = useState(ALL_CATEGORIES[0]);
   const [city, setCity] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -112,14 +112,10 @@ export default function OnboardPage() {
           {t("onb.name")}
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder={t("onb.namePh")} className="input mt-1.5" />
         </label>
-        <label className="mt-4 block text-sm font-medium text-ink-700">
+        <div className="mt-4 block text-sm font-medium text-ink-700">
           {t("onb.what")}
-          <select value={category} onChange={(e) => setCategory(e.target.value)} className="input mt-1.5">
-            {CATEGORIES.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
-        </label>
+          <CategoryPicker value={category} onChange={setCategory} className="input mt-1.5" />
+        </div>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <label className="block text-sm font-medium text-ink-700">
             {t("onb.city")}

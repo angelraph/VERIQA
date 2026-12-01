@@ -10,7 +10,7 @@ import { exportDeviceKey } from "@/lib/deviceKey";
 import { CURRENCIES, useCurrency } from "@/lib/money";
 import { Card, Button, Badge, ErrorText, AddressLink } from "@/components/ui";
 
-const CATEGORIES = ["Food & groceries", "Fashion & tailoring", "Beauty & salon", "Phones & electronics", "Pharmacy", "Restaurant", "Services", "Transport", "Other"];
+import { CategoryPicker, ALL_CATEGORIES } from "@/components/app/CategoryPicker";
 
 export default function SettingsPage() {
   return (
@@ -24,7 +24,7 @@ function Settings() {
   const { id, m } = useShop();
   const [currency, setCurrency] = useCurrency();
   const [name, setName] = useState(m.profile.name);
-  const [category, setCategory] = useState(m.profile.category ?? CATEGORIES[0]);
+  const [category, setCategory] = useState(m.profile.category ?? ALL_CATEGORIES[0]);
   const [city, setCity] = useState(m.profile.city ?? "");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -33,7 +33,7 @@ function Settings() {
 
   useEffect(() => {
     setName(m.profile.name);
-    setCategory(m.profile.category ?? CATEGORIES[0]);
+    setCategory(m.profile.category ?? ALL_CATEGORIES[0]);
     setCity(m.profile.city ?? "");
   }, [m.profile.name, m.profile.category, m.profile.city]);
 
@@ -67,14 +67,10 @@ function Settings() {
             Shop name
             <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} className="input mt-1" />
           </label>
-          <label className="text-sm text-ink-600">
+          <div className="text-sm text-ink-600">
             What you sell
-            <select value={category} onChange={(e) => setCategory(e.target.value)} className="input mt-1">
-              {CATEGORIES.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
-          </label>
+            <CategoryPicker value={category} onChange={setCategory} />
+          </div>
           <label className="text-sm text-ink-600">
             City or market
             <input value={city} onChange={(e) => setCity(e.target.value)} maxLength={40} className="input mt-1" />

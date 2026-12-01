@@ -43,10 +43,12 @@ export default function MyReceiptsPage() {
         <Empty title="No receipts on this device yet">Confirm a purchase at any Veriga shop, or connect your wallet to see receipts paid in crypto.</Empty>
       ) : (
         <>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div className="col-span-2 min-w-0 sm:order-last sm:col-span-1">
+              <Stat label="Total spent" value={<span className="break-all">{formatUSD(list.reduce((a, r) => a + r.amountUSD, 0))}</span>} />
+            </div>
             <Stat label="Receipts" value={list.length} />
             <Stat label="Shops" value={new Set(list.map((r) => r.merchant)).size} />
-            <Stat label="Total spent" value={formatUSD(list.reduce((a, r) => a + r.amountUSD, 0))} />
           </div>
           <Card className="bg-brand-soft">
             <p className="text-sm text-ink-700">

@@ -5,7 +5,7 @@ import { useEnsureQie } from "@/lib/qieChain";
 import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useAccount, useBalance, useReadContract, useWriteContract, useWaitForTransactionReceipt } from "wagmi";
-import { parseUnits, formatEther, isAddress, keccak256, toBytes, formatUnits } from "viem";
+import { parseUnits, formatEther, isAddress, keccak256, toBytes, formatUnits, parseAbi, parseEther } from "viem";
 import { erc20Abi, paymentReceiptsAbi, merchantRegistryAbi, QUSDC_ADDRESS, QIE } from "@veriga/shared";
 import { ADDR } from "@/lib/config";
 import { fetchMerchant, decodeProfile } from "@/lib/api";
@@ -19,6 +19,14 @@ interface DexQuote {
   priceImpactPct: number;
   warnings: { severity: string; message: string }[];
 }
+
+const dexRouterAbi = parseAbi([
+  "function swapETHForExactTokens(uint256 amountOut, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)",
+]);
+// Matches the deployed PaymentReceipts maxSwapPremiumBps (3%).
+const PREMIUM_BPS = 300n;
+// Kept back for network fees when swapping.
+const GAS_RESERVE = parseEther("0.01");
 
 async function quoteQie(amountUnits: bigint): Promise<DexQuote> {
   const url = `${QIE.dexApi}/quote?tokenIn=QIE&tokenOut=${QUSDC_ADDRESS}&amountOut=${amountUnits}&slippageBps=100`;
@@ -48,7 +56,7 @@ export default function PayPage({ params }: { params: { id: string } }) {
 
   const { address, isConnected } = useAccount();
   const [amount, setAmount] = useState(search?.get("amount") ?? "");
-  const [method, setMethod] = useState<"qusdc" | "qie">("qusdc");
+  const [method, setMethod] = useState<"qusdc" | "qie">(search?.get("pay") === "qie" ? "qie" : "qusdc");
   const [invoiceRef] = useState(() => keccak256(toBytes(`${Date.now()}-${Math.random()}`)));
 
   const units = useMemo(() => {
@@ -96,6 +104,42 @@ export default function PayPage({ params }: { params: { id: string } }) {
   // Send the DEX's worst-case input, capped by the contract's oracle bound; unspent QIE is refunded.
   const qieValue = quote.data && maxQie.data !== undefined ? (BigInt(quote.data.maxAmountIn) < (maxQie.data as bigint) ? BigInt(quote.data.maxAmountIn) : (maxQie.data as bigint)) : undefined;
   const qieOutOfBounds = quote.data && maxQie.data !== undefined && BigInt(quote.data.amountIn) > (maxQie.data as bigint);
+  // How far the QIEDEX price is above the oracle's fair price, in percent.
+  const gapPct =
+    quote.data && maxQie.data ? (Number(BigInt(quote.data.amountIn) * 10_000n * (10_000n + PREMIUM_BPS) / ((maxQie.data as bigint) * 10_000n)) / 100 - 100) : 0;
+
+  // Fallback when the one-tap QIE payment is outside the oracle guard: swap the
+  // customer's own QIE to QUSDC on QIEDEX, then pay with QUSDC as usual.
+  const swapTx = useWriteContract();
+  const swapRc = useWaitForTransactionReceipt({ hash: swapTx.data });
+  const [swapped, setSwapped] = useState(false);
+  const qusdcHave = qusdcBal.data?.value ?? 0n;
+  const shortfall = units > qusdcHave ? units - qusdcHave : 0n;
+  // Router refunds unused QIE, so send the worst case scaled to the shortfall (smaller swaps cost no more per unit).
+  const swapValue = quote.data && units > 0n ? (BigInt(quote.data.maxAmountIn) * shortfall + units - 1n) / units : 0n;
+  const canAffordSwap = qieBal.data ? qieBal.data.value >= swapValue + GAS_RESERVE : false;
+  useEffect(() => {
+    if (swapRc.isSuccess) {
+      setSwapped(true);
+      qusdcBal.refetch();
+      allowance.refetch();
+      setMethod("qusdc");
+    }
+  }, [swapRc.isSuccess]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function swapToQusdc() {
+    if (!address || shortfall === 0n) return;
+    if (!(await onQieOrSay())) return;
+    const deadline = BigInt(Math.floor(Date.now() / 1000) + 600);
+    swapTx.writeContract({
+      address: QIE.dexRouter,
+      abi: dexRouterAbi,
+      functionName: "swapETHForExactTokens",
+      args: [shortfall, [QIE.wqie, QUSDC_ADDRESS], address, deadline],
+      value: swapValue,
+      gas: 300_000n,
+    });
+  }
 
   async function onQieOrSay(): Promise<boolean> {
     setNetError(null);
@@ -218,7 +262,12 @@ export default function PayPage({ params }: { params: { id: string } }) {
                 <div className="mt-1">Swapped through QIEDEX in the same transaction. The contract rejects any price more than 3% worse than the QIE Oracle, and refunds unused QIE.</div>
               </>
             )}
-            {qieOutOfBounds && <div className="mt-1 text-amber-600">The pool price is too far from the oracle right now. Try QUSDC or a smaller amount.</div>}
+            {qieOutOfBounds && (
+              <div className="mt-2 rounded-lg bg-amber-50 p-2 text-amber-800 ring-1 ring-amber-200">
+                QIEDEX is pricing QIE about {gapPct.toFixed(1)}% away from the QIE Oracle right now, so the one-tap QIE payment is paused to protect you.
+                You can still pay with your QIE: swap about {Number(formatEther(swapValue)).toFixed(2)} QIE to QUSDC on QIEDEX (unused QIE comes back), then pay in QUSDC.
+              </div>
+            )}
             <ErrorText error={quote.error} />
           </div>
         )}
@@ -229,6 +278,26 @@ export default function PayPage({ params }: { params: { id: string } }) {
               <ConnectWalletButton />
               <p className="text-xs text-ink-500">Paying in cash? Ask the seller for a cash confirmation QR instead.</p>
             </div>
+          ) : method === "qie" && qieOutOfBounds && shortfall > 0n ? (
+            <>
+              <Button
+                className="w-full"
+                disabled={!canAffordSwap || !swapValue}
+                loading={swapTx.isPending || swapRc.isLoading}
+                onClick={swapToQusdc}
+              >
+                Step 1 of 3 · Swap QIE to QUSDC
+              </Button>
+              {!canAffordSwap && qieBal.data && (
+                <p className="mt-2 text-sm text-rose-600">
+                  Not enough QIE: this needs about {Number(formatEther(swapValue + GAS_RESERVE)).toFixed(2)} QIE including the network fee.
+                </p>
+              )}
+            </>
+          ) : method === "qie" && qieOutOfBounds && shortfall === 0n ? (
+            <Button className="w-full" onClick={() => setMethod("qusdc")}>
+              You already have enough QUSDC · Pay with QUSDC
+            </Button>
           ) : needsApproval ? (
             <Button
               className="w-full"
@@ -237,7 +306,7 @@ export default function PayPage({ params }: { params: { id: string } }) {
                 if (await onQieOrSay()) approveTx.writeContract({ address: QUSDC_ADDRESS, abi: erc20Abi, functionName: "approve", args: [ADDR.receipts, units], gas: 120_000n });
               }}
             >
-              Step 1 of 2 · Allow QUSDC
+              {swapped ? "Step 2 of 3 · Allow QUSDC" : "Step 1 of 2 · Allow QUSDC"}
             </Button>
           ) : (
             <Button
@@ -249,7 +318,8 @@ export default function PayPage({ params }: { params: { id: string } }) {
               {method === "qusdc" ? `Pay ${amount ? formatUSD(Number(amount)) : ""}` : `Pay with QIE`}
             </Button>
           )}
-          <ErrorText error={approveTx.error ?? payTx.error} />
+          {swapped && method === "qusdc" && !needsApproval && <p className="mt-2 text-center text-xs text-ink-500">Step 3 of 3 · Your QIE is now QUSDC. Tap Pay to finish.</p>}
+          <ErrorText error={swapTx.error ?? approveTx.error ?? payTx.error} />
             {netError && <p className="mt-2 text-sm text-rose-600">{netError}</p>}
         </div>
       </Card>
