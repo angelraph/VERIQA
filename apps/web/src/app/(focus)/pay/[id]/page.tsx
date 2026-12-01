@@ -259,7 +259,7 @@ export default function PayPage({ params }: { params: { id: string } }) {
                   <span>Price impact</span>
                   <span>{quote.data.priceImpactPct.toFixed(2)}%</span>
                 </div>
-                <div className="mt-1">Swapped through QIEDEX in the same transaction. The contract rejects any price more than 3% worse than the QIE Oracle, and refunds unused QIE.</div>
+                {!qieOutOfBounds && <div className="mt-1">Swapped through QIEDEX in the same transaction. The contract rejects any price more than 3% worse than the QIE Oracle, and refunds unused QIE.</div>}
               </>
             )}
             {qieOutOfBounds && (
