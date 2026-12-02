@@ -7,9 +7,9 @@ import { formatUnits } from "viem";
 import { paymentReceiptsAbi, workingCapitalPoolAbi, explorerAddress } from "@veriga/shared";
 import { fetchTraction } from "@/lib/api";
 import { ADDR } from "@/lib/config";
-import { formatUSD } from "@/lib/money";
+import { formatUSD, shorten } from "@/lib/money";
 import { PageHero } from "@/components/site/sections";
-import { Stat, LiveDot, Card } from "@/components/ui";
+import { Stat, LiveDot, Card, TierBadge, TxLink, AddressLink } from "@/components/ui";
 import { AreaChart, Bars, SplitBar } from "@/components/Sparkline";
 import { CountUp, Reveal } from "@/components/motion";
 import { Testimonials } from "@/components/site/Testimonials";
@@ -21,6 +21,7 @@ export default function TractionPage() {
   const repaid = useReadContract({ address: ADDR.pool, abi: workingCapitalPoolAbi, functionName: "totalRepaid", query: { enabled: Boolean(ADDR.pool) } });
   const o = t.data?.organic;
   const daily = t.data?.daily ?? [];
+  const signers = t.data?.signers;
 
   return (
     <>
@@ -128,6 +129,62 @@ export default function TractionPage() {
             </Card>
           </Reveal>
         </div>
+
+        <Reveal delay={0.1} className="container-page mt-4">
+          <Card>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="font-semibold">Verify every signer</h2>
+              <span className="text-xs text-ink-500">Most recent sales first, organic only</span>
+            </div>
+            <p className="mt-2 text-sm leading-6 text-ink-500">
+              A cash sale is submitted by Veriga&apos;s relayer, so an explorer that only looks at &quot;sent by&quot; sees one
+              sending wallet for every one of them. The real proof is the two signatures behind each sale: the shop&apos;s and
+              the customer&apos;s. Every address and transaction below is one click from the QIE explorer.
+            </p>
+            <div className="mt-4 flex items-baseline gap-3">
+              <span className="font-display text-4xl font-bold tabular-nums text-ink-900">{signers?.distinctWallets ?? 0}</span>
+              <span className="text-sm text-ink-500">distinct wallets have signed a sale on Veriga, shops and customers combined</span>
+            </div>
+            {signers && signers.events.length > 0 && (
+              <div className="mt-5 max-h-96 overflow-y-auto overflow-x-auto rounded-xl ring-1 ring-ink-100">
+                <table className="w-full min-w-[640px] text-sm">
+                  <thead className="sticky top-0 bg-canvas text-xs uppercase tracking-wide text-ink-500">
+                    <tr>
+                      <th className="px-4 py-2 text-left font-medium">When</th>
+                      <th className="px-3 py-2 text-left font-medium">Evidence</th>
+                      <th className="px-3 py-2 text-left font-medium">Shop signed</th>
+                      <th className="px-3 py-2 text-left font-medium">Customer signed</th>
+                      <th className="px-3 py-2 text-right font-medium">Amount</th>
+                      <th className="px-4 py-2 text-right font-medium">Proof</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-ink-100">
+                    {signers.events.map((e) => (
+                      <tr key={e.receiptId} className="transition hover:bg-canvas/70">
+                        <td className="whitespace-nowrap px-4 py-2.5 text-ink-600">
+                          {new Date(e.timestamp).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <TierBadge tier={e.tier} method={e.method} />
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <AddressLink address={e.merchantWallet}>{shorten(e.merchantWallet)}</AddressLink>
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <AddressLink address={e.payer}>{shorten(e.payer)}</AddressLink>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-right font-semibold tabular-nums">{formatUSD(e.amountUSD)}</td>
+                        <td className="px-4 py-2.5 text-right">
+                          <TxLink hash={e.txHash} label="Tx" />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        </Reveal>
       </section>
     </>
   );

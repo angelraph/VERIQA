@@ -17,12 +17,15 @@ export function teamWallets(): Set<string> {
 }
 
 export interface TractionPayment {
+  receiptId: string;
   merchantWallet: string;
   payer: string;
   amount: string;
   tier: number;
+  method: number;
   timestamp: Date;
   repaidToPool: string;
+  txHash: string;
 }
 
 /// Organic = not a team wallet (as payer or merchant), and not a merchant paying
@@ -79,6 +82,28 @@ export function computeTraction(
     });
   }
 
+  // Every organic sale is proof signed by two separate wallets: the shop and the
+  // customer, whichever the two co-signed an EIP-712 attestation (a cash sale) or
+  // the customer sent the settling transaction themselves. Because Veriga's
+  // relayer submits attested sales on the shop's behalf, a block explorer sees
+  // only the relayer as "sender" and understates real participation; the sale's
+  // own two signer addresses, each linking straight to that transaction, are the
+  // honest count and the one-click way to check it.
+  const signerWallets = new Set([...merchantsWithSales, ...customers]);
+  const signerEvents = [...organic]
+    .sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime())
+    .slice(0, 200)
+    .map((p) => ({
+      receiptId: p.receiptId,
+      txHash: p.txHash,
+      timestamp: p.timestamp.toISOString(),
+      merchantWallet: p.merchantWallet,
+      payer: p.payer,
+      amountUSD: Math.round(baseUnitsToUSD(p.amount) * 100) / 100,
+      tier: p.tier === 0 ? "settled" as const : "attested" as const,
+      method: (["qusdc", "qie", "cash"] as const)[p.method] ?? "qusdc",
+    }));
+
   return {
     organic: {
       merchantsRegistered: [...merchantSet].filter((m) => !team.has(m)).length,
@@ -99,13 +124,27 @@ export function computeTraction(
       teamWalletCount: team.size,
     },
     daily: days,
+    signers: {
+      distinctWallets: signerWallets.size,
+      events: signerEvents,
+    },
   };
 }
 
 tractionRouter.get("/", async (_req, res) => {
   const [payments, merchants, advances] = await Promise.all([
     db.payment.findMany({
-      select: { merchantWallet: true, payer: true, amount: true, tier: true, timestamp: true, repaidToPool: true },
+      select: {
+        receiptId: true,
+        merchantWallet: true,
+        payer: true,
+        amount: true,
+        tier: true,
+        method: true,
+        timestamp: true,
+        repaidToPool: true,
+        txHash: true,
+      },
     }),
     db.merchant.findMany({ select: { wallet: true, createdAt: true } }),
     db.advance.findMany({ select: { principal: true, status: true, merchantWallet: true } }),

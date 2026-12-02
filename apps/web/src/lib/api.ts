@@ -114,6 +114,19 @@ export interface Traction {
   excluded: { receipts: number; volumeUSD: number; teamWalletCount: number };
   daily: { date: string; receipts: number; customers: number; volumeUSD: number }[];
   credit: { advancesIssued: number; lentUSD: number; closed: number; open: number; defaulted: number };
+  signers: {
+    distinctWallets: number;
+    events: {
+      receiptId: string;
+      txHash: string;
+      timestamp: string;
+      merchantWallet: string;
+      payer: string;
+      amountUSD: number;
+      tier: "settled" | "attested";
+      method: "qusdc" | "qie" | "cash";
+    }[];
+  };
   generatedAt: string;
   method: string;
 }
