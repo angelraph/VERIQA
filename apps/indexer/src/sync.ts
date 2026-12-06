@@ -43,7 +43,7 @@ export async function syncNow(): Promise<{ ran: boolean }> {
   }
 }
 
-export async function syncIfStale(maxWaitMs = 6_000): Promise<void> {
+export async function syncIfStale(maxWaitMs = 1_500): Promise<void> {
   if (process.env.SYNC_ON_REQUEST !== "1") return;
   if (Date.now() - lastRun < MIN_INTERVAL_MS && !inflight) return;
   if (!inflight) {

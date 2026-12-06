@@ -3,6 +3,10 @@
     {
       "path": "/api/cron/daily",
       "schedule": "10 0 * * *"
+    },
+    {
+      "path": "/api/traction",
+      "schedule": "*/5 * * * *"
     }
   ]
 }
