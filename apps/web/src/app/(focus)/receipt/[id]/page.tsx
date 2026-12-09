@@ -7,6 +7,8 @@ import { formatUSD } from "@/lib/money";
 import { explorerAddress } from "@veriga/shared";
 import { Card, TxLink, Badge, Empty } from "@/components/ui";
 import { LogoMark } from "@/components/brand/Logo";
+import { WhatsAppButton } from "@/components/WhatsAppIcon";
+import { shareText } from "@/lib/share";
 
 export default function ReceiptPage({ params }: { params: { id: string } }) {
   const r = useQuery({ queryKey: ["receipt", params.id], queryFn: () => fetchReceipt(params.id), retry: 1 });
@@ -67,6 +69,9 @@ export default function ReceiptPage({ params }: { params: { id: string } }) {
           </div>
         </div>
       </Card>
+      <WhatsAppButton className="w-full py-3.5" onClick={() => shareText(`Receipt from ${shop}: ${formatUSD(d.amountUSD)}, saved on QIE with Veriga. Nobody can change it.`, window.location.href)}>
+        Share this receipt
+      </WhatsAppButton>
       <p className="px-4 text-center text-xs leading-5 text-ink-400">
         This receipt is a soulbound token on QIE. It can&apos;t be moved or edited, which is what makes it useful as proof for returns, warranties and the shop&apos;s credit record.
       </p>

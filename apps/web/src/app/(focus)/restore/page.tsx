@@ -1,0 +1,115 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { privateKeyToAccount } from "viem/accounts";
+import { openBackup, looksLikeBackup } from "@/lib/backup";
+import { getDeviceAccount, importDeviceKey } from "@/lib/deviceKey";
+import { fetchMerchant, decodeProfile } from "@/lib/api";
+import { Button, Card, ErrorText } from "@/components/ui";
+
+/// Opens a Veriga shop backup on this phone. The backup arrives in the URL
+/// fragment (from scanning the backup QR), which never reaches a server.
+export default function RestorePage() {
+  const [blob, setBlob] = useState("");
+  const [pass, setPass] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [pending, setPending] = useState<{ key: `0x${string}`; address: string; shop: string | null } | null>(null);
+  const [existing, setExisting] = useState<string | null>(null);
+  const [overwriteOk, setOverwriteOk] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+
+  useEffect(() => {
+    const h = window.location.hash.slice(1);
+    if (looksLikeBackup(h)) setBlob(h);
+    // Clear the backup from the address bar and history once it is read.
+    if (h) history.replaceState(null, "", window.location.pathname);
+    setExisting(getDeviceAccount()?.address ?? null);
+  }, []);
+
+  async function unlock() {
+    setError(null);
+    setBusy(true);
+    try {
+      const key = await openBackup(blob, pass);
+      const address = privateKeyToAccount(key).address;
+      const m = await fetchMerchant(address);
+      setPending({ key, address, shop: m ? m.qieName ?? decodeProfile(m.profileURI).name : null });
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function finish() {
+    if (!pending) return;
+    importDeviceKey(pending.key);
+    setDone(pending.shop ?? pending.address);
+  }
+
+  if (done) {
+    return (
+      <Card className="text-center">
+        <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-mint-50 text-2xl text-mint-600">✓</div>
+        <h1 className="mt-4 text-2xl font-bold">Your shop is on this phone</h1>
+        <p className="mt-2 text-ink-500">{done} is ready. Your sales history and trust score came with it, because they live on QIE.</p>
+        <div className="mt-6 grid grid-cols-2 gap-2">
+          <Link href="/sell" className="rounded-full bg-brand py-3 font-semibold text-white shadow-glow">
+            Record a sale
+          </Link>
+          <Link href="/dashboard" className="rounded-full bg-white py-3 font-semibold ring-1 ring-ink-200">
+            Dashboard
+          </Link>
+        </div>
+      </Card>
+    );
+  }
+
+  const replacing = pending && existing && existing.toLowerCase() !== pending.address.toLowerCase();
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-3xl font-bold">Restore your shop</h1>
+        <p className="mt-1 text-ink-500">Bring your Veriga shop to this phone with your backup and passcode.</p>
+      </div>
+      <Card>
+        {!pending ? (
+          <div className="grid gap-3">
+            {!blob && (
+              <label className="text-sm text-ink-600">
+                Backup code
+                <textarea value={blob} onChange={(e) => setBlob(e.target.value.trim())} rows={3} placeholder="Paste the code from your backup file (starts with vb1.)" className="input mt-1 font-mono text-xs" />
+              </label>
+            )}
+            {blob && <div className="rounded-xl bg-violet-50 p-3 text-sm text-violet-900">Backup found. Type your passcode to open it.</div>}
+            <input type="password" value={pass} onChange={(e) => setPass(e.target.value)} placeholder="Your passcode" className="input" autoComplete="current-password" />
+            <Button loading={busy} disabled={!looksLikeBackup(blob) || pass.length < 6} onClick={unlock}>
+              {busy ? "Opening (takes a few seconds)" : "Open backup"}
+            </Button>
+          </div>
+        ) : (
+          <div className="grid gap-3">
+            <div className="text-lg font-semibold">{pending.shop ? `Found your shop: ${pending.shop}` : "Backup opened"}</div>
+            {!pending.shop && <p className="text-sm text-ink-500">This key isn&apos;t a registered shop yet. It may hold customer receipts.</p>}
+            {replacing && (
+              <label className="flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
+                <input type="checkbox" checked={overwriteOk} onChange={(e) => setOverwriteOk(e.target.checked)} className="mt-1" />
+                <span>
+                  This phone already has a different Veriga key. Restoring replaces it here. If that key is a shop or holds receipts you want, back it up first in
+                  Settings. I understand.
+                </span>
+              </label>
+            )}
+            <Button disabled={Boolean(replacing) && !overwriteOk} onClick={finish}>
+              Put this shop on this phone
+            </Button>
+          </div>
+        )}
+        <ErrorText error={error} />
+      </Card>
+    </div>
+  );
+}

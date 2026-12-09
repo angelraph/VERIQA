@@ -6,30 +6,44 @@ import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { decodeOffer, confirmSale, type SaleOffer } from "@/lib/relay";
 import { getOrCreateDeviceAccount, getDeviceAccount, getOrCreateTestCustomerAccount } from "@/lib/deviceKey";
-import { fetchMerchant, decodeProfile } from "@/lib/api";
+import { fetchMerchant, decodeProfile, fetchVisits, fetchReward } from "@/lib/api";
+import { joinLink, ordinal, rememberReferrer, shareText, siteOrigin } from "@/lib/share";
 import { formatUSD, formatLocal } from "@/lib/money";
 import { Button, Card, ErrorText, TxLink, Badge, Spinner } from "@/components/ui";
 import { useLang } from "@/lib/i18n";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
+import { WhatsAppIcon } from "@/components/WhatsAppIcon";
 
 /// The customer's side of a cash sale. The offer arrives in the URL fragment,
 /// which is never sent to a server. The phone key co-signs and the relayer
 /// records the sale on QIE. No app, no wallet, no fee.
 export default function ConfirmSalePage() {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const [offer, setOffer] = useState<SaleOffer | null | undefined>(undefined);
   const [state, setState] = useState<"idle" | "sending" | "done" | "declined">("idle");
   const [txHash, setTxHash] = useState<string | null>(null);
+  const [customer, setCustomer] = useState<`0x${string}` | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
 
   useEffect(() => {
-    setOffer(decodeOffer(window.location.hash.slice(1)));
+    const o = decodeOffer(window.location.hash.slice(1));
+    setOffer(o);
+    // If this customer later opens their own shop, the credit goes to this one.
+    rememberReferrer(o?.merchant);
     const t = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 1000);
     return () => clearInterval(t);
   }, []);
 
   const merchant = useQuery({ queryKey: ["merchant", offer?.merchant], queryFn: () => fetchMerchant(offer!.merchant), enabled: Boolean(offer) });
+  const reward = useQuery({ queryKey: ["reward", offer?.merchant], queryFn: () => fetchReward(offer!.merchant).catch(() => null), enabled: Boolean(offer) });
+  // The new receipt takes a moment to be indexed, so retry until it shows up.
+  const visits = useQuery({
+    queryKey: ["visits", offer?.merchant, customer, txHash],
+    queryFn: () => fetchVisits(offer!.merchant, customer!),
+    enabled: Boolean(offer && customer && state === "done"),
+    refetchInterval: (q) => ((q.state.data?.visits ?? 0) > 0 || q.state.dataUpdateCount > 6 ? false : 3000),
+  });
 
   if (offer === undefined) {
     return (
@@ -66,9 +80,10 @@ export default function ConfirmSalePage() {
     try {
       // On the seller's own phone, a throwaway key stands in for the customer,
       // so a judge or a new seller can try the whole flow on one device.
-      const customer = asTestCustomer ? getOrCreateTestCustomerAccount() : getOrCreateDeviceAccount();
-      const { txHash } = await confirmSale(customer, offer!);
+      const customerAcct = asTestCustomer ? getOrCreateTestCustomerAccount() : getOrCreateDeviceAccount();
+      const { txHash } = await confirmSale(customerAcct, offer!);
       setTxHash(txHash);
+      setCustomer(customerAcct.address);
       setState("done");
     } catch (e) {
       setError(e);
@@ -77,6 +92,10 @@ export default function ConfirmSalePage() {
   }
 
   if (state === "done") {
+    const v = visits.data;
+    const r = v?.reward ?? reward.data ?? null;
+    const nth = v && v.visits > 0 ? (lang === "en" || lang === "pcm" ? ordinal(v.visits) : String(v.visits)) : null;
+    const shopLink = `${siteOrigin()}/m/${merchant.data?.qieName ?? offer.merchant}`;
     return (
       <div className="space-y-4">
         <Card className="text-center">
@@ -85,15 +104,44 @@ export default function ConfirmSalePage() {
           </motion.div>
           <h1 className="mt-4 text-2xl font-bold">{t("c.thanks")}</h1>
           <p className="mt-2 text-ink-500">{t("c.helped")}</p>
+          {nth && <div className="mt-3 text-sm font-semibold text-violet-700">{t("c.visit").replace("{n}", nth).replace("{shop}", shop)}</div>}
           {txHash && (
             <div className="mt-3 text-sm">
               <TxLink hash={txHash} label={t("sell.recorded")} />
             </div>
           )}
         </Card>
+
+        {v?.unlocked && v.reward ? (
+          <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="rounded-3xl bg-gradient-to-br from-amber-300 to-orange-400 p-5 text-center text-lg font-bold text-ink-900 shadow-lg">
+            {t("c.rewardUnlocked").replace("{reward}", v.reward.text)}
+          </motion.div>
+        ) : (
+          r &&
+          v?.toNext && (
+            <div className="rounded-2xl bg-amber-50 p-4 text-center text-sm font-medium text-amber-900 ring-1 ring-amber-200">
+              🎁 {t("c.rewardNext").replace("{left}", String(v.toNext)).replace("{reward}", r.text)}
+            </div>
+          )
+        )}
+
         <Link href="/me/receipts" className="block rounded-full bg-ink-900 py-3.5 text-center font-semibold text-white">
           {t("c.seeReceipts")}
         </Link>
+        <button
+          onClick={() => shareText(t("c.shareText").replace("{shop}", shop), shopLink)}
+          className="flex w-full items-center justify-center gap-2 rounded-full bg-[#25D366] py-3.5 font-semibold text-white"
+        >
+          <WhatsAppIcon /> {t("c.share")}
+        </button>
+
+        <Card className="bg-gradient-to-br from-violet-50 to-white">
+          <div className="text-lg font-bold">{t("c.ownShop")}</div>
+          <p className="mt-1 text-sm text-ink-600">{t("c.ownShopBody")}</p>
+          <a href={joinLink(offer.merchant)} className="mt-4 block rounded-full bg-brand py-3 text-center font-semibold text-white shadow-glow">
+            {t("c.ownShopCta")}
+          </a>
+        </Card>
       </div>
     );
   }

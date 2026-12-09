@@ -50,6 +50,24 @@ export default function MyReceiptsPage() {
             <Stat label="Receipts" value={list.length} />
             <Stat label="Shops" value={new Set(list.map((r) => r.merchant)).size} />
           </div>
+          {list.length > 0 && (
+            <Card>
+              <h2 className="font-semibold">Your shops</h2>
+              <p className="mt-1 text-sm text-ink-500">Where you buy, and how often. Some shops reward regular customers.</p>
+              <ul className="mt-3 divide-y divide-ink-100 text-sm">
+                {byShop(list).map((s) => (
+                  <li key={s.merchant}>
+                    <Link href={`/m/${s.qieName ?? s.merchant}`} className="flex items-center justify-between gap-3 py-2.5 hover:text-violet-700">
+                      <span className="truncate font-medium">{s.name}</span>
+                      <span className="shrink-0 text-ink-500">
+                        {s.visits} visit{s.visits === 1 ? "" : "s"}, {formatUSD(s.spent)}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
           <Card className="bg-brand-soft">
             <p className="text-sm text-ink-700">
               Each receipt is your proof of purchase for returns and warranties. It also helps the shops you buy from build credit.
@@ -89,4 +107,16 @@ export default function MyReceiptsPage() {
       )}
     </div>
   );
+}
+
+function byShop(list: Row[]) {
+  const by = new Map<string, { merchant: string; name: string; qieName: string | null; visits: number; spent: number }>();
+  for (const r of list) {
+    if (r.test) continue;
+    const s = by.get(r.merchant) ?? { merchant: r.merchant, name: r.merchantQieName ?? decodeProfile(r.merchantProfileURI).name, qieName: r.merchantQieName, visits: 0, spent: 0 };
+    s.visits += 1;
+    s.spent += r.amountUSD;
+    by.set(r.merchant, s);
+  }
+  return [...by.values()].sort((a, b) => b.visits - a.visits);
 }

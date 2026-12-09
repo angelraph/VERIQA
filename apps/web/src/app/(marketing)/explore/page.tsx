@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { fetchMerchants, decodeProfile } from "@/lib/api";
+import { fetchMerchants, decodeProfile, fetchLeaderboard } from "@/lib/api";
 import { formatUSD, timeAgo } from "@/lib/money";
 import { PageHero } from "@/components/site/sections";
 import { Badge, Empty, LiveDot } from "@/components/ui";
@@ -43,6 +43,7 @@ export default function ExplorePage() {
       </PageHero>
 
       <section className="container-page pb-20">
+        <ShopsOfTheWeek />
         {q.isLoading ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {Array.from({ length: 6 }).map((_, i) => (
@@ -104,5 +105,36 @@ export default function ExplorePage() {
         )}
       </section>
     </>
+  );
+}
+
+/// Shops of the week: most different customers in the last 7 days. A little
+/// friendly competition, and a reason for a shop to share its page.
+function ShopsOfTheWeek() {
+  const q = useQuery({ queryKey: ["leaderboard"], queryFn: fetchLeaderboard, refetchInterval: 120_000 });
+  const leaders = (q.data ?? []).slice(0, 5);
+  if (leaders.length === 0) return null;
+  const medal = ["🥇", "🥈", "🥉"];
+  return (
+    <div className="mb-8 rounded-3xl bg-gradient-to-br from-amber-50 via-white to-violet-50 p-5 ring-1 ring-amber-200/70 sm:p-6">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="font-display text-xl font-bold">🏆 Shops of the week</h2>
+        <span className="text-xs text-ink-500">Most different customers in the last 7 days</span>
+      </div>
+      <ol className="mt-4 grid gap-2 sm:grid-cols-5">
+        {leaders.map((l) => (
+          <li key={l.wallet}>
+            <Link href={`/m/${l.wallet}`} className="block h-full rounded-2xl bg-white p-3 ring-1 ring-ink-200/70 transition hover:ring-violet-300">
+              <div className="text-2xl">{medal[l.rank - 1] ?? `#${l.rank}`}</div>
+              <div className="mt-1 truncate font-semibold">{l.name}</div>
+              <div className="truncate text-xs text-ink-500">{[l.category, l.city].filter(Boolean).join(" · ") || "Shop"}</div>
+              <div className="mt-2 text-sm">
+                <b>{l.customers}</b> customers, {l.sales} sales
+              </div>
+            </Link>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { encodeFunctionData } from "viem";
@@ -16,6 +16,7 @@ import { useLang } from "@/lib/i18n";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
 
 import { CategoryPicker, ALL_CATEGORIES } from "@/components/app/CategoryPicker";
+import { rememberReferrer, storedReferrer } from "@/lib/share";
 
 export default function OnboardPage() {
   const router = useRouter();
@@ -28,6 +29,13 @@ export default function OnboardPage() {
   const [city, setCity] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [ref, setRef] = useState<string | null>(null);
+
+  // ?ref=<shop wallet> comes from another shop's customer screen or shared link.
+  useEffect(() => {
+    rememberReferrer(new URLSearchParams(window.location.search).get("ref"));
+    setRef(storedReferrer());
+  }, []);
 
   async function register() {
     setError(null);
@@ -37,7 +45,7 @@ export default function OnboardPage() {
       const data = encodeFunctionData({
         abi: merchantRegistryAbi,
         functionName: "registerMerchant",
-        args: [encodeProfile({ name: name.trim(), category, city: city.trim(), currency })],
+        args: [encodeProfile({ name: name.trim(), category, city: city.trim(), currency, ...(ref && ref.toLowerCase() !== id.address?.toLowerCase() ? { ref } : {}) })],
       });
       await id.send(ADDR.registry, data);
       m.refetch();

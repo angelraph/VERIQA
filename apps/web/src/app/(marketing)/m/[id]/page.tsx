@@ -7,7 +7,9 @@ import { useReadContract } from "wagmi";
 import { keccak256, toBytes } from "viem";
 import { trustScoreOracleAbi } from "@veriga/shared";
 import { ADDR } from "@/lib/config";
-import { fetchMerchant, fetchMerchantSales, fetchMerchantAdvances, fetchScoreHistory, fetchScoreProof, decodeProfile, statementUrl, type ScoreBreakdown } from "@/lib/api";
+import { fetchMerchant, fetchMerchantSales, fetchMerchantAdvances, fetchScoreHistory, fetchScoreProof, decodeProfile, statementUrl, fetchReward, milestonesReached, type ScoreBreakdown } from "@/lib/api";
+import { shareText, siteOrigin } from "@/lib/share";
+import { WhatsAppButton } from "@/components/WhatsAppIcon";
 import { formatUSD, shorten, timeAgo } from "@/lib/money";
 import { Card, ScoreRing, Badge, TierBadge, TxLink, AddressLink, Empty, Progress, Button, Stat, Spinner } from "@/components/ui";
 import { AreaChart } from "@/components/Sparkline";
@@ -30,6 +32,7 @@ export default function MerchantProfilePage({ params }: { params: { id: string }
   const sales = useQuery({ queryKey: ["sales", id], queryFn: () => fetchMerchantSales(id, 50), enabled: Boolean(merchant.data), refetchInterval: 60_000 });
   const advances = useQuery({ queryKey: ["advances", id], queryFn: () => fetchMerchantAdvances(id), enabled: Boolean(merchant.data) });
   const history = useQuery({ queryKey: ["history", id], queryFn: () => fetchScoreHistory(id), enabled: Boolean(merchant.data) });
+  const reward = useQuery({ queryKey: ["reward", id], queryFn: () => fetchReward(id).catch(() => null), enabled: Boolean(merchant.data) });
 
   if (merchant.isLoading) {
     return (
@@ -75,12 +78,32 @@ export default function MerchantProfilePage({ params }: { params: { id: string }
                 <AddressLink address={m.wallet}>{m.wallet}</AddressLink>
               </div>
             </div>
-            <Link href={`/pay/${m.qieName ?? m.wallet}`} className="rounded-full bg-ink-900 px-6 py-3 font-semibold text-white">
-              Pay this shop
-            </Link>
+            <div className="flex flex-col gap-2">
+              <Link href={`/pay/${m.qieName ?? m.wallet}`} className="rounded-full bg-ink-900 px-6 py-3 text-center font-semibold text-white">
+                Pay this shop
+              </Link>
+              <WhatsAppButton onClick={() => shareText(`${profile.name} records every sale on Veriga. Each one is confirmed by the customer and nobody can change it. See their record:`, `${siteOrigin()}/m/${m.qieName ?? m.wallet}`)}>
+                Share
+              </WhatsAppButton>
+            </div>
           </div>
         </div>
       </Reveal>
+
+      {(milestonesReached(b.settledTxCount + b.attestedTxCount).length > 0 || reward.data) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {milestonesReached(b.settledTxCount + b.attestedTxCount).map((n) => (
+            <span key={n} className="rounded-full bg-gradient-to-r from-amber-200 to-amber-100 px-3 py-1 text-sm font-semibold text-amber-900 ring-1 ring-amber-300">
+              🏅 {n}+ verified sales
+            </span>
+          ))}
+          {reward.data && (
+            <span className="rounded-full bg-violet-50 px-3 py-1 text-sm font-medium text-violet-800 ring-1 ring-violet-200">
+              🎁 Every {reward.data.everyN}th visit: {reward.data.text}
+            </span>
+          )}
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Paid in crypto" value={b.settledTxCount} hint={formatUSD(b.settledVolumeUSD)} />

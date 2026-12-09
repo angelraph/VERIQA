@@ -49,3 +49,39 @@ self.addEventListener("fetch", (event) => {
     );
   }
 });
+
+// Sale alerts: the shop owner hears about each confirmed sale, even away from
+// the shop. The message comes from Veriga's API (see apps/indexer/src/growth/push.ts).
+self.addEventListener("push", (event) => {
+  let msg = { title: "Veriga", body: "Something new in your shop.", url: "/dashboard/today" };
+  try {
+    msg = { ...msg, ...event.data.json() };
+  } catch (_) {
+    // keep the default text
+  }
+  event.waitUntil(
+    self.registration.showNotification(msg.title, {
+      body: msg.body,
+      icon: "/brand/icon-192.png",
+      badge: "/brand/icon-192.png",
+      tag: msg.tag,
+      data: { url: msg.url || "/dashboard/today" },
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = (event.notification.data && event.notification.data.url) || "/dashboard/today";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((wins) => {
+      for (const w of wins) {
+        if ("focus" in w) {
+          w.navigate(target);
+          return w.focus();
+        }
+      }
+      return self.clients.openWindow(target);
+    })
+  );
+});

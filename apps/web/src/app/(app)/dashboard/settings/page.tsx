@@ -6,7 +6,7 @@ import { merchantRegistryAbi } from "@veriga/shared";
 import { useShop, ShopGate } from "@/components/app/useShop";
 import { ADDR } from "@/lib/config";
 import { encodeProfile } from "@/lib/api";
-import { exportDeviceKey } from "@/lib/deviceKey";
+import { RewardCard, AlertsCard, BackupCard } from "@/components/app/GrowthCards";
 import { CURRENCIES, useCurrency } from "@/lib/money";
 import { Card, Button, Badge, ErrorText, AddressLink } from "@/components/ui";
 
@@ -29,7 +29,6 @@ function Settings() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [saved, setSaved] = useState<string | null>(null);
-  const [showKey, setShowKey] = useState(false);
 
   useEffect(() => {
     setName(m.profile.name);
@@ -80,7 +79,7 @@ function Settings() {
           className="mt-5"
           loading={busy === "profile"}
           disabled={name.trim().length < 2}
-          onClick={() => run("profile", encodeFunctionData({ abi: merchantRegistryAbi, functionName: "updateProfile", args: [encodeProfile({ name: name.trim(), category, city: city.trim(), currency })] }))}
+          onClick={() => run("profile", encodeFunctionData({ abi: merchantRegistryAbi, functionName: "updateProfile", args: [encodeProfile({ name: name.trim(), category, city: city.trim(), currency, ...(m.profile.ref ? { ref: m.profile.ref } : {}) })] }))}
         >
           Save profile
         </Button>
@@ -132,24 +131,9 @@ function Settings() {
         </div>
       </Card>
 
-      {id.mode === "device" && (
-        <Card>
-          <h2 className="font-semibold">Back up your shop key</h2>
-          <p className="mt-1 text-sm text-ink-500">
-            Your shop lives on this phone. If you lose the phone without a backup, your record stays on QIE but you can&apos;t sign for it any more. Write the key down and keep it private.
-            You can also import it into QIE Wallet.
-          </p>
-          <Button variant="secondary" className="mt-4" onClick={() => setShowKey((v) => !v)}>
-            {showKey ? "Hide key" : "Show backup key"}
-          </Button>
-          {showKey && (
-            <div className="mt-3 rounded-xl bg-amber-50 p-4 ring-1 ring-amber-200">
-              <div className="text-xs font-semibold text-amber-600">Anyone with this key controls your shop. Never share it.</div>
-              <div className="mt-2 break-all font-mono text-sm text-ink-900">{exportDeviceKey()}</div>
-            </div>
-          )}
-        </Card>
-      )}
+      {id.address && <RewardCard shop={id.address} signer={id} />}
+      <AlertsCard signer={id} />
+      {id.mode === "device" && <BackupCard />}
 
       <Card>
         <h2 className="font-semibold">Pause your shop</h2>

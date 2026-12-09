@@ -18,6 +18,7 @@ import { fetchLiveInsight } from "@/lib/api";
 import { InstallApp } from "@/components/InstallApp";
 import { YourMoney } from "@/components/app/YourMoney";
 import { useCustomerNames } from "@/lib/customerNames";
+import { ReferralCard, BackupNudge } from "@/components/app/GrowthCards";
 
 const DAY = 86_400_000;
 
@@ -105,6 +106,12 @@ function Overview() {
             <Link href="/sell" className="rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white shadow-glow">
               Record a sale
             </Link>
+            <Link href="/dashboard/today" className="rounded-full bg-white px-4 py-2 text-sm font-semibold ring-1 ring-ink-200 hover:ring-ink-300">
+              Today
+            </Link>
+            <Link href="/dashboard/debts" className="rounded-full bg-white px-4 py-2 text-sm font-semibold ring-1 ring-ink-200 hover:ring-ink-300">
+              Debt book
+            </Link>
             <Link href="/dashboard/capital" className="rounded-full bg-white px-4 py-2 text-sm font-semibold ring-1 ring-ink-200 hover:ring-ink-300">
               Capital
             </Link>
@@ -177,7 +184,9 @@ function Overview() {
         </Card>
       </div>
 
+      <BackupNudge sales={sales.length} isDevice={id.mode === "device"} />
       <WeeklyInsight id={id.address!} />
+      <ReferralCard shop={id.address!} name={m.profile.name} />
       <YourMoney />
 
       <Card>

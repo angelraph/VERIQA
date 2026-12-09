@@ -171,6 +171,8 @@ export interface ShopProfile {
   city?: string;
   country?: string;
   currency?: string;
+  /** Wallet of the shop that brought this one in (referral credit). */
+  ref?: string;
 }
 
 export function encodeProfile(p: ShopProfile): string {
@@ -257,3 +259,68 @@ export interface CreditBookEntry {
   txHash: string;
 }
 export const fetchCreditBook = () => getJson<{ advances: CreditBookEntry[] }>(`/credit/book`);
+
+// Growth: daily summary, referrals, loyalty, shops of the week, debt book, alerts
+
+export interface TodaySummary {
+  today: { sales: number; volumeUSD: number; customers: number; newCustomers: number; bestHour: number | null };
+  yesterday: { sales: number; volumeUSD: number };
+  week: { date: string; sales: number; volumeUSD: number }[];
+  owed: { count: number; amountUSD: number };
+}
+export const fetchToday = (id: string) =>
+  getJson<TodaySummary>(`/growth/today/${encodeURIComponent(id)}?tz=${new Date().getTimezoneOffset()}`);
+
+export interface ReferredShop {
+  wallet: string;
+  name: string;
+  createdAt: string;
+  sales: number;
+}
+export const fetchReferrals = (id: string) => getJson<{ shops: ReferredShop[] }>(`/growth/referrals/${encodeURIComponent(id)}`).then((d) => d.shops);
+
+export interface ShopReward {
+  everyN: number;
+  text: string;
+}
+export const fetchReward = (id: string) => getJson<{ reward: ShopReward | null }>(`/growth/reward/${encodeURIComponent(id)}`).then((d) => d.reward);
+
+export interface VisitState {
+  visits: number;
+  reward: ShopReward | null;
+  unlocked: boolean;
+  toNext: number | null;
+}
+export const fetchVisits = (merchant: string, customer: string) =>
+  getJson<VisitState>(`/growth/visits/${encodeURIComponent(merchant)}/${customer}`);
+
+export interface Leader {
+  rank: number;
+  wallet: string;
+  name: string;
+  category: string | null;
+  city: string | null;
+  customers: number;
+  sales: number;
+}
+export const fetchLeaderboard = () => getJson<{ leaders: Leader[] }>("/growth/leaderboard").then((d) => d.leaders);
+
+export interface DebtRecord {
+  id: string;
+  merchant: string;
+  customerLabel?: string;
+  customerWallet: string | null;
+  amountUSD: number;
+  note: string;
+  createdAt: string;
+  confirmedAt: string | null;
+  settledAt: string | null;
+}
+export const fetchDebt = (id: string) => getJson<{ debt: DebtRecord; shop: string }>(`/growth/debts/${encodeURIComponent(id)}`);
+export const fetchPushKey = () => getJson<{ enabled: boolean; publicKey: string | null }>("/growth/push/key");
+
+/// Sales milestones shown as badges on a shop's public page.
+export const MILESTONES = [10, 25, 50, 100, 250, 500, 1000];
+export function milestonesReached(sales: number) {
+  return MILESTONES.filter((m) => sales >= m);
+}
