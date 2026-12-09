@@ -80,12 +80,14 @@ export function useIdentity() {
         // Never fall back to the phone key here: the shop is the wallet, and a
         // signature from any other key is rejected on-chain.
         const wc = await connectedWallet();
+        // Some wallets sign for whatever network they are on; make it QIE first.
+        await ensureQie().catch(() => undefined);
         return wc.signTypedData({ ...(args as any), account: wc.account });
       }
       const acct = device ?? createDevice();
       return acct.signTypedData(args);
     },
-    [mode, connectedWallet, device, createDevice]
+    [mode, connectedWallet, device, createDevice, ensureQie]
   );
 
   return { mode, address, device, walletAddress, createDevice, send, signTypedData };

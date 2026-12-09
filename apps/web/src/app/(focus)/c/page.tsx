@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { decodeOffer, confirmSale, offerSignedByMerchant, type SaleOffer } from "@/lib/relay";
+import { decodeOffer, confirmSale, offerSignedByMerchant, needsShopApproval, type SaleOffer } from "@/lib/relay";
 import { getOrCreateDeviceAccount, getDeviceAccount, getOrCreateTestCustomerAccount } from "@/lib/deviceKey";
 import { fetchMerchant, decodeProfile, fetchVisits, fetchReward } from "@/lib/api";
 import { joinLink, ordinal, rememberReferrer, shareText, siteOrigin } from "@/lib/share";
@@ -22,6 +22,7 @@ export default function ConfirmSalePage() {
   const [offer, setOffer] = useState<SaleOffer | null | undefined>(undefined);
   const [state, setState] = useState<"idle" | "sending" | "done" | "declined">("idle");
   const [txHash, setTxHash] = useState<string | null>(null);
+  const [pendingShop, setPendingShop] = useState(false);
   const [customer, setCustomer] = useState<`0x${string}` | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
@@ -37,7 +38,7 @@ export default function ConfirmSalePage() {
 
   // Check the QR the moment it opens, so a bad one is explained up front
   // instead of after the customer taps "Yes, I paid".
-  const signedOk = useQuery({ queryKey: ["offer-sig", offer?.saleRef], queryFn: () => offerSignedByMerchant(offer!), enabled: Boolean(offer), staleTime: Infinity });
+  const signedOk = useQuery({ queryKey: ["offer-sig", offer?.saleRef], queryFn: () => offerSignedByMerchant(offer!), enabled: Boolean(offer && !needsShopApproval(offer)), staleTime: Infinity });
   const merchant = useQuery({ queryKey: ["merchant", offer?.merchant], queryFn: () => fetchMerchant(offer!.merchant), enabled: Boolean(offer) });
   const reward = useQuery({ queryKey: ["reward", offer?.merchant], queryFn: () => fetchReward(offer!.merchant).catch(() => null), enabled: Boolean(offer) });
   // The new receipt takes a moment to be indexed, so retry until it shows up.
@@ -45,7 +46,7 @@ export default function ConfirmSalePage() {
     queryKey: ["visits", offer?.merchant, customer, txHash],
     queryFn: () => fetchVisits(offer!.merchant, customer!),
     enabled: Boolean(offer && customer && state === "done"),
-    refetchInterval: (q) => ((q.state.data?.visits ?? 0) > 0 || q.state.dataUpdateCount > 6 ? false : 3000),
+    refetchInterval: (q) => ((q.state.data?.visits ?? 0) > 0 || q.state.dataUpdateCount > 40 ? false : 3000),
   });
 
   if (offer === undefined) {
@@ -94,8 +95,9 @@ export default function ConfirmSalePage() {
     } catch {}
     setState("sending");
     try {
-      const { txHash } = await confirmSale(customerAcct, offer!);
-      setTxHash(txHash);
+      const sent = await confirmSale(customerAcct, offer!);
+      setTxHash(sent.txHash);
+      setPendingShop(sent.pendingShop);
       setCustomer(customerAcct.address);
       setState("done");
     } catch (e) {
@@ -124,6 +126,7 @@ export default function ConfirmSalePage() {
           <h1 className="mt-4 text-2xl font-bold">{t("c.thanks")}</h1>
           <p className="mt-2 text-ink-500">{t("c.helped")}</p>
           {nth && <div className="mt-3 text-sm font-semibold text-violet-700">{t("c.visit").replace("{n}", nth).replace("{shop}", shop)}</div>}
+          {pendingShop && <div className="mt-3 rounded-xl bg-violet-50 p-3 text-sm text-violet-900">The shop now approves it in their wallet, and it is saved on QIE. Your receipt appears in a moment.</div>}
           {txHash && (
             <div className="mt-3 text-sm">
               <TxLink hash={txHash} label={t("sell.recorded")} />

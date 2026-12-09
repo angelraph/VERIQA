@@ -3,14 +3,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { NameCustomer } from "@/components/app/NameCustomer";
 import { QRCodeSVG } from "qrcode.react";
-import { parseUnits } from "viem";
+import { parseUnits, encodeFunctionData } from "viem";
 import { useQuery } from "@tanstack/react-query";
 import { useReadContract } from "wagmi";
 import { paymentReceiptsAbi } from "@veriga/shared";
 import { ADDR } from "@/lib/config";
 import { AnimatePresence, motion } from "framer-motion";
 import { useShop, ShopGate } from "@/components/app/useShop";
-import { signSaleOffer, encodeOffer, type SaleOffer } from "@/lib/relay";
+import { signSaleOffer, encodeOffer, unsignedOffer, needsShopApproval, fetchPendingConfirmation, OfferSignatureError, type SaleOffer } from "@/lib/relay";
 import { fetchMerchantSales } from "@/lib/api";
 import { useMoney, formatUSD, formatLocal, symbolFor, CURRENCIES } from "@/lib/money";
 import { Button, Card, ErrorText, TxLink, Spinner } from "@/components/ui";
@@ -18,6 +18,7 @@ import { useLang } from "@/lib/i18n";
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"];
 const CASH_CAP_UNITS = 5_000_000_000n;
+const BROKEN_KEY = "veriga.walletTypedSigBroken";
 
 export default function SellPage() {
   return (
@@ -40,6 +41,8 @@ function Sell() {
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [origin, setOrigin] = useState("");
+  const [approving, setApproving] = useState(false);
+  const [approvedTx, setApprovedTx] = useState<string | null>(null);
   useEffect(() => setOrigin(window.location.origin), []);
 
   const localAmount = Number(entry || "0");
@@ -69,12 +72,13 @@ function Sell() {
   });
   const confirmed =
     indexed ??
-    (offer && onChain.data === true
-      ? { amountUSD: Number(offer.amount) / 1e6, txHash: "" as string }
+    (offer && (onChain.data === true || approvedTx)
+      ? { amountUSD: Number(offer.amount) / 1e6, txHash: approvedTx ?? ("" as string) }
       : undefined);
 
   function reset() {
     setOffer(null);
+    setApprovedTx(null);
     setShowCryptoQr(false);
     setCopied(false);
   }
@@ -91,7 +95,21 @@ function Sell() {
     setError(null);
     setBusy(true);
     try {
-      const o = await signSaleOffer({ address: id.address!, signTypedData: id.signTypedData as never }, units);
+      let o: SaleOffer;
+      // Some wallet apps sign in a way QIE rejects. Once we know, skip straight
+      // to a QR the shop approves after the customer confirms.
+      const walletSigBroken = id.mode === "wallet" && localStorage.getItem(BROKEN_KEY) === id.address;
+      if (walletSigBroken) {
+        o = unsignedOffer(id.address!, units);
+      } else {
+        try {
+          o = await signSaleOffer({ address: id.address!, signTypedData: id.signTypedData as never }, units);
+        } catch (e) {
+          if (!(e instanceof OfferSignatureError) || id.mode !== "wallet") throw e;
+          localStorage.setItem(BROKEN_KEY, id.address!);
+          o = unsignedOffer(id.address!, units);
+        }
+      }
       o.local = money.currency !== "USD" ? { currency: money.currency, amount: localAmount } : undefined;
       setOffer(o);
     } catch (e) {
@@ -100,6 +118,37 @@ function Sell() {
       setBusy(false);
     }
   }
+
+  // Approval QR: when the customer confirms, the shop's wallet saves the sale.
+  const pending = useQuery({
+    queryKey: ["pending-confirmation", offer?.saleRef],
+    queryFn: () => fetchPendingConfirmation(offer!.saleRef),
+    enabled: Boolean(offer && needsShopApproval(offer) && onChain.data !== true && !indexed),
+    refetchInterval: (q) => (q.state.data ? false : 2_000),
+  });
+  async function approveSale() {
+    if (!offer || !pending.data) return;
+    setError(null);
+    setApproving(true);
+    try {
+      const p = pending.data;
+      const data = encodeFunctionData({
+        abi: paymentReceiptsAbi,
+        functionName: "recordAttestedSale",
+        args: [p.customer, BigInt(p.amount), offer.saleRef, BigInt(p.deadline), p.customerSignature],
+      });
+      setApprovedTx(await id.send(ADDR.receipts, data));
+    } catch (e) {
+      setError(e);
+    } finally {
+      setApproving(false);
+    }
+  }
+  // Open the wallet as soon as the customer confirms, so the seller only taps once.
+  useEffect(() => {
+    if (pending.data && !approving && !approvedTx && !error) void approveSale();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pending.data]);
 
   const payTarget = m.qieName ?? id.address;
   const cryptoQuery = new URLSearchParams();
@@ -177,11 +226,19 @@ function Sell() {
               <div className="relative mx-auto mt-5 w-fit rounded-3xl bg-white p-4 shadow-lift ring-1 ring-ink-200/70">
                 <QRCodeSVG value={shareUrl} size={232} level="M" fgColor="#0b0b1f" />
               </div>
-              {mode === "cash" && (
+              {mode === "cash" && offer && needsShopApproval(offer) && pending.data ? (
+                <div className="mt-5 rounded-2xl bg-violet-50 p-4 text-sm text-violet-900">
+                  <div className="font-semibold">The customer confirmed. Approve it in your wallet to save it on QIE.</div>
+                  <Button className="mt-3 w-full" loading={approving} onClick={approveSale}>
+                    Approve in wallet
+                  </Button>
+                  <ErrorText error={error} />
+                </div>
+              ) : mode === "cash" ? (
                 <div className="mt-5 flex items-center justify-center gap-2 text-sm text-ink-500">
                   <Spinner className="h-3.5 w-3.5 text-violet-600" /> {t("sell.waiting")}
                 </div>
-              )}
+              ) : null}
               <div className="mt-5 grid grid-cols-2 gap-2">
                 <Button variant="secondary" onClick={reset}>
                   {t("sell.change")}

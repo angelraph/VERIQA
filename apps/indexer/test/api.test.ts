@@ -29,6 +29,7 @@ beforeAll(async () => {
     stdio: "ignore",
   });
 
+  process.env.PAYMENT_RECEIPTS_ADDRESS ||= "0x4e1A43B27F83532d1547C64b353Cb23CDd7A490E";
   ({ app } = await import("../src/server"));
   ({ db } = await import("../src/db"));
 
@@ -268,5 +269,38 @@ describe("growth endpoints", () => {
   it("keeps sale alerts off until push keys are configured", async () => {
     const res = await request(app).get("/api/growth/push/key");
     expect(res.body.enabled).toBe(false);
+  });
+});
+
+describe("cash sales a wallet shop approves", () => {
+  it("keeps a verified customer confirmation for the shop and rejects forgeries", async () => {
+    const { privateKeyToAccount, generatePrivateKey } = await import("viem/accounts");
+    const { receiptsDomain, SALE_TYPES, contractAddresses, activeChain } = await import("@veriga/shared");
+    const customer = privateKeyToAccount(generatePrivateKey());
+    const merchant = "0x1111111111111111111111111111111111111111" as const;
+    const saleRef = `0x${"ab".repeat(32)}` as const;
+    const amount = 14_660_000n;
+    const deadline = BigInt(Math.floor(Date.now() / 1000) + 600);
+    const customerSignature = await customer.signTypedData({
+      domain: receiptsDomain(activeChain.id, contractAddresses.paymentReceipts as `0x${string}`),
+      types: { SaleConfirmation: SALE_TYPES.SaleConfirmation },
+      primaryType: "SaleConfirmation",
+      message: { merchant, customer: customer.address, amount, saleRef, deadline },
+    });
+    const body = { merchant, customer: customer.address, amount: amount.toString(), saleRef, deadline: deadline.toString(), customerSignature };
+
+    expect((await request(app).get(`/api/relay/pending/${saleRef}`)).status).toBe(404);
+    const forged = await request(app).post("/api/relay/pending").send({ ...body, amount: "99000000" });
+    expect(forged.status).toBe(400);
+    expect(forged.body.error).toBe("InvalidCustomerSignature");
+
+    expect((await request(app).post("/api/relay/pending").send(body)).status).toBe(200);
+    expect((await request(app).post("/api/relay/pending").send(body)).status).toBe(200); // a retry is fine
+    const got = await request(app).get(`/api/relay/pending/${saleRef}`);
+    expect(got.status).toBe(200);
+    expect(got.body).toMatchObject({ customer: customer.address, amount: amount.toString(), customerSignature });
+
+    const late = await request(app).post("/api/relay/pending").send({ ...body, deadline: "1" });
+    expect(late.body.error).toBe("SignatureExpired");
   });
 });

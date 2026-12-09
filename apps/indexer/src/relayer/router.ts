@@ -1,8 +1,9 @@
 import { revertReason } from "./revert";
 import { Router } from "express";
-import { createWalletClient, http, isAddress, isHex, getAddress, formatEther, type Hex } from "viem";
+import { createWalletClient, http, isAddress, isHex, getAddress, formatEther, verifyTypedData, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { activeChain, paymentReceiptsAbi, verigaForwarderAbi, merchantRegistryAbi, erc20Abi, contractAddresses, QUSDC_ADDRESS } from "@veriga/shared";
+import { activeChain, paymentReceiptsAbi, verigaForwarderAbi, merchantRegistryAbi, erc20Abi, contractAddresses, QUSDC_ADDRESS, receiptsDomain, SALE_TYPES } from "@veriga/shared";
+import { db } from "../db";
 import { publicClient } from "../chainClient";
 import { checkForwardCall, gasTopUpDecision, type Target } from "./policy";
 import { SharedRateLimiter } from "./sharedLimiter";
@@ -224,6 +225,82 @@ relayRouter.post("/sale", async (req, res) => {
     console.error("[relay] sale refused:", reason, b.merchant, b.customer);
     res.status(422).json({ error: reason });
   }
+});
+
+/// Wallet-app shops: some wallets sign typed data in a way QIE rejects, so the
+/// QR carries no shop signature. The customer's confirmation waits here until
+/// the shop's own wallet saves it with recordAttestedSale (msg.sender is the
+/// shop, so no shop signature is needed). The customer's signature is checked
+/// now, so junk never reaches the shop's phone.
+relayRouter.post("/pending", async (req, res) => {
+  const b = req.body as Omit<SaleBody, "merchantSignature">;
+  if (!b || !isAddress(b.merchant) || !isAddress(b.customer) || !isHex(b.saleRef) || b.saleRef.length !== 66 || !isHex(b.customerSignature)) {
+    res.status(400).json({ error: "malformed sale" });
+    return;
+  }
+  if (!(await perCustomer.take(b.customer))) {
+    res.status(429).json({ error: "rate limited" });
+    return;
+  }
+  let amount: bigint, deadline: bigint;
+  try {
+    amount = BigInt(b.amount);
+    deadline = BigInt(b.deadline);
+  } catch {
+    res.status(400).json({ error: "malformed sale" });
+    return;
+  }
+  if (amount <= 0n || amount > 5_000_000_000n) {
+    res.status(400).json({ error: "AmountTooLarge" });
+    return;
+  }
+  if (deadline < BigInt(Math.floor(Date.now() / 1000))) {
+    res.status(400).json({ error: "SignatureExpired" });
+    return;
+  }
+  if (getAddress(b.customer) === getAddress(b.merchant)) {
+    res.status(400).json({ error: "SelfSale" });
+    return;
+  }
+  const merchant = getAddress(b.merchant);
+  const customer = getAddress(b.customer);
+  const ok = await verifyTypedData({
+    address: customer,
+    domain: receiptsDomain(activeChain.id, contractAddresses.paymentReceipts as Hex),
+    types: { SaleConfirmation: SALE_TYPES.SaleConfirmation },
+    primaryType: "SaleConfirmation",
+    message: { merchant, customer, amount, saleRef: b.saleRef as Hex, deadline },
+    signature: b.customerSignature as Hex,
+  }).catch(() => false);
+  if (!ok) {
+    res.status(400).json({ error: "InvalidCustomerSignature" });
+    return;
+  }
+  const saleRef = b.saleRef.toLowerCase();
+  const existing = await db.pendingSale.findUnique({ where: { saleRef } });
+  if (existing && existing.customer !== customer) {
+    res.status(409).json({ error: "SaleRefUsed" });
+    return;
+  }
+  if (!existing) {
+    await db.pendingSale.create({ data: { saleRef, merchant, customer, amount: amount.toString(), deadline: deadline.toString(), customerSig: b.customerSignature } });
+  }
+  await notifyMerchant(merchant, {
+    title: `Customer confirmed $${(Number(amount) / 1e6).toFixed(2)}`,
+    body: "Open Veriga and approve it in your wallet to save it on QIE.",
+    url: "/sell",
+    tag: `pending-${saleRef.slice(2, 14)}`,
+  });
+  res.json({ ok: true });
+});
+
+relayRouter.get("/pending/:saleRef", async (req, res) => {
+  const p = await db.pendingSale.findUnique({ where: { saleRef: String(req.params.saleRef).toLowerCase() } });
+  if (!p) {
+    res.status(404).json({ error: "not confirmed yet" });
+    return;
+  }
+  res.json({ customer: p.customer, amount: p.amount, deadline: p.deadline, customerSignature: p.customerSig });
 });
 
 /// Tiny QIE top-up so a phone-only shop can move its own QUSDC out. The shop's

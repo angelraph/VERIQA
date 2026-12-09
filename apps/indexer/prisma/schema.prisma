@@ -166,3 +166,17 @@ model IndexerState {
   key       String @id
   lastBlock String
 }
+
+/// A cash sale the customer confirmed but the shop still has to save on-chain
+/// with its own wallet (wallet apps whose typed-data signatures QIE rejects).
+model PendingSale {
+  saleRef     String   @id
+  merchant    String
+  customer    String
+  amount      String
+  deadline    String
+  customerSig String
+  createdAt   DateTime @default(now())
+
+  @@index([merchant])
+}

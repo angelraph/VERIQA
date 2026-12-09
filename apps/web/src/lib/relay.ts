@@ -94,11 +94,24 @@ export async function signSaleOffer(merchant: Signer, amount: bigint, validForSe
   const offer = { merchant: merchant.address, amount, saleRef, deadline, merchantSignature };
   // Catch a bad signature here, on the seller's phone, instead of letting the
   // customer find out after they tap "Yes, I paid".
-  if (!(await offerSignedByMerchant(offer))) {
-    throw new Error("This phone couldn't sign for your shop. Close Veriga, open it again on the phone or wallet you registered with, and make a new QR.");
-  }
+  if (!(await offerSignedByMerchant(offer))) throw new OfferSignatureError();
   return offer;
 }
+
+export class OfferSignatureError extends Error {
+  constructor() {
+    super("This phone couldn't sign for your shop. Close Veriga, open it again on the phone or wallet you registered with, and make a new QR.");
+  }
+}
+
+/// For wallet apps whose typed-data signatures QIE rejects: a QR without a shop
+/// signature. The customer confirms, and the shop's wallet then saves the sale
+/// itself (recordAttestedSale), which needs no shop signature at all.
+export function unsignedOffer(merchant: `0x${string}`, amount: bigint, validForSeconds = 15 * 60): SaleOffer {
+  return { merchant, amount, saleRef: randomSaleRef(), deadline: BigInt(Math.floor(Date.now() / 1000) + validForSeconds), merchantSignature: "0x" };
+}
+
+export const needsShopApproval = (o: SaleOffer) => o.merchantSignature === "0x";
 
 /// True when the QR really was signed by the shop it names.
 export async function offerSignedByMerchant(o: Pick<SaleOffer, "merchant" | "amount" | "saleRef" | "deadline" | "merchantSignature">): Promise<boolean> {
@@ -132,7 +145,38 @@ export async function offerSignedByMerchant(o: Pick<SaleOffer, "merchant" | "amo
 
 /// Customer side: confirms the sale with the phone key and submits both signatures.
 export async function confirmSale(customer: PrivateKeyAccount, offer: SaleOffer) {
-  const customerSignature = await customer.signTypedData({
+  const customerSignature = await signConfirmation(customer, offer);
+  if (needsShopApproval(offer)) {
+    await post<{ ok: true }>("/relay/pending", {
+      merchant: offer.merchant,
+      customer: customer.address,
+      amount: offer.amount,
+      saleRef: offer.saleRef,
+      deadline: offer.deadline,
+      customerSignature,
+    });
+    return { txHash: null as `0x${string}` | null, pendingShop: true };
+  }
+  const { txHash } = await post<{ txHash: `0x${string}` }>("/relay/sale", {
+    merchant: offer.merchant,
+    customer: customer.address,
+    amount: offer.amount,
+    saleRef: offer.saleRef,
+    deadline: offer.deadline,
+    merchantSignature: offer.merchantSignature,
+    customerSignature,
+  });
+  return { txHash: txHash as `0x${string}` | null, pendingShop: false };
+}
+
+export type PendingConfirmation = { customer: `0x${string}`; amount: string; deadline: string; customerSignature: `0x${string}` };
+export async function fetchPendingConfirmation(saleRef: string): Promise<PendingConfirmation | null> {
+  const res = await fetch(`${API_BASE}/relay/pending/${saleRef}`, { cache: "no-store" });
+  return res.ok ? ((await res.json()) as PendingConfirmation) : null;
+}
+
+function signConfirmation(customer: PrivateKeyAccount, offer: SaleOffer) {
+  return customer.signTypedData({
     domain: receiptsDomain(CHAIN_ID, ADDR.receipts),
     types: { SaleConfirmation: SALE_TYPES.SaleConfirmation },
     primaryType: "SaleConfirmation",
@@ -143,15 +187,6 @@ export async function confirmSale(customer: PrivateKeyAccount, offer: SaleOffer)
       saleRef: offer.saleRef,
       deadline: offer.deadline,
     },
-  });
-  return post<{ txHash: `0x${string}` }>("/relay/sale", {
-    merchant: offer.merchant,
-    customer: customer.address,
-    amount: offer.amount,
-    saleRef: offer.saleRef,
-    deadline: offer.deadline,
-    merchantSignature: offer.merchantSignature,
-    customerSignature,
   });
 }
 
@@ -173,7 +208,7 @@ export function decodeOffer(s: string): SaleOffer | null {
   try {
     const raw = atob(s.replace(/-/g, "+").replace(/_/g, "/"));
     const [merchant, amount, saleRef, deadline, sig, cur, localAmt] = raw.split("|");
-    if (!/^0x[0-9a-fA-F]{40}$/.test(merchant) || !/^0x[0-9a-fA-F]{64}$/.test(saleRef) || !/^0x[0-9a-fA-F]+$/.test(sig)) {
+    if (!/^0x[0-9a-fA-F]{40}$/.test(merchant) || !/^0x[0-9a-fA-F]{64}$/.test(saleRef) || !/^0x[0-9a-fA-F]*$/.test(sig)) {
       return null;
     }
     return {
