@@ -3,7 +3,9 @@ import { createWalletClient, http, isAddress, isHex, getAddress, formatEther, ty
 import { privateKeyToAccount } from "viem/accounts";
 import { activeChain, paymentReceiptsAbi, verigaForwarderAbi, merchantRegistryAbi, erc20Abi, contractAddresses, QUSDC_ADDRESS } from "@veriga/shared";
 import { publicClient } from "../chainClient";
-import { checkForwardCall, RateLimiter, gasTopUpDecision, type Target } from "./policy";
+import { checkForwardCall, gasTopUpDecision, type Target } from "./policy";
+import { SharedRateLimiter } from "./sharedLimiter";
+import { notifyMerchant } from "../growth/push";
 import { normalizePrivateKey } from "../keys";
 
 /// Gas relayer: merchants and customers sign with keys on their phones, and the
@@ -11,9 +13,9 @@ import { normalizePrivateKey } from "../keys";
 /// signatures (the forwarder and the contracts check them on-chain).
 export const relayRouter = Router();
 
-const perSigner = new RateLimiter(Number(process.env.RELAY_LIMIT_PER_SIGNER_HOUR ?? 60), 3_600_000);
-const perCustomer = new RateLimiter(Number(process.env.RELAY_LIMIT_PER_CUSTOMER_HOUR ?? 20), 3_600_000);
-const global = new RateLimiter(Number(process.env.RELAY_LIMIT_GLOBAL_DAY ?? 20_000), 86_400_000);
+const perSigner = new SharedRateLimiter("signer", Number(process.env.RELAY_LIMIT_PER_SIGNER_HOUR ?? 60), 3_600_000);
+const perCustomer = new SharedRateLimiter("customer", Number(process.env.RELAY_LIMIT_PER_CUSTOMER_HOUR ?? 20), 3_600_000);
+const global = new SharedRateLimiter("global", Number(process.env.RELAY_LIMIT_GLOBAL_DAY ?? 20_000), 86_400_000);
 
 const rpcUrl = process.env.QIE_MAINNET_RPC || activeChain.rpcUrls.default.http[0];
 
@@ -105,7 +107,7 @@ relayRouter.post("/forward", async (req, res) => {
     res.status(403).json({ error: policy.reason });
     return;
   }
-  if (!perSigner.take(request.from) || !global.take("all")) {
+  if (!(await perSigner.take(request.from)) || !(await global.take("all"))) {
     res.status(429).json({ error: "rate limited" });
     return;
   }
@@ -173,7 +175,7 @@ relayRouter.post("/sale", async (req, res) => {
     res.status(400).json({ error: "malformed sale" });
     return;
   }
-  if (!perSigner.take(b.merchant) || !perCustomer.take(b.customer) || !global.take("all")) {
+  if (!(await perSigner.take(b.merchant)) || !(await perCustomer.take(b.customer)) || !(await global.take("all"))) {
     res.status(429).json({ error: "rate limited" });
     return;
   }
@@ -199,6 +201,14 @@ relayRouter.post("/sale", async (req, res) => {
       res.status(422).json({ error: "The sale could not be recorded on-chain.", txHash: hash });
       return;
     }
+    // Tell the owner straight away, even when they are away from the shop.
+    const usd = Number(BigInt(b.amount)) / 1e6;
+    await notifyMerchant(getAddress(b.merchant), {
+      title: `New sale: $${usd.toFixed(2)}`,
+      body: "A customer just confirmed it. It is on QIE now and nobody can erase it.",
+      url: "/dashboard/today",
+      tag: `sale-${b.saleRef.slice(2, 14)}`,
+    });
     res.json({ txHash: hash });
   } catch (err: any) {
     res.status(422).json({ error: err?.shortMessage ?? "sale would revert" });
@@ -220,7 +230,7 @@ relayRouter.post("/gas", async (req, res) => {
     return;
   }
   const wallet = getAddress(addr);
-  if (!perSigner.take(`gas:${wallet}`) || !global.take("all")) {
+  if (!(await perSigner.take(`gas:${wallet}`)) || !(await global.take("all"))) {
     res.status(429).json({ error: "rate limited" });
     return;
   }

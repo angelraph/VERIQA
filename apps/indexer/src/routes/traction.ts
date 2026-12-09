@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { db } from "../db";
 import { baseUnitsToUSD } from "../trust/deriveInputs";
+import { referrerOf } from "../growth/profile";
 
 export const tractionRouter = Router();
 
@@ -146,14 +147,20 @@ tractionRouter.get("/", async (_req, res) => {
         txHash: true,
       },
     }),
-    db.merchant.findMany({ select: { wallet: true, createdAt: true } }),
+    db.merchant.findMany({ select: { wallet: true, createdAt: true, profileURI: true } }),
     db.advance.findMany({ select: { principal: true, status: true, merchantWallet: true } }),
   ]);
   const team = teamWallets();
   const t = computeTraction(payments, merchants, team);
   const orgAdvances = advances.filter((a) => !team.has(a.merchantWallet.toLowerCase()));
+  // Shops that signed up from another shop's customer screen or shared link.
+  const referredShops = merchants.filter((m) => {
+    const ref = referrerOf(m.profileURI);
+    return ref !== null && ref !== m.wallet.toLowerCase() && !team.has(m.wallet.toLowerCase());
+  }).length;
   res.json({
     ...t,
+    growth: { referredShops },
     credit: {
       advancesIssued: orgAdvances.length,
       lentUSD: Math.round(orgAdvances.reduce((s, a) => s + baseUnitsToUSD(a.principal), 0) * 100) / 100,

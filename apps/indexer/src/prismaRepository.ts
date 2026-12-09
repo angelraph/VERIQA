@@ -1,4 +1,5 @@
 import { db } from "./db";
+import { notifyMerchant } from "./growth/push";
 import type {
   Repository,
   MerchantRegisteredRecord,
@@ -49,6 +50,18 @@ export class PrismaRepository implements Repository {
     const existing = await db.payment.findUnique({ where: { receiptId: r.receiptId } });
     if (existing) return false;
     await db.payment.create({ data: r });
+    // Crypto payments arrive straight from the customer's wallet, so the
+    // indexer is the first to see them. (Cash sales alert from the relayer.)
+    // Only fresh ones: a backfill of old blocks must not wake anyone up.
+    if (r.tier === 0 && Date.now() - new Date(r.timestamp).getTime() < 30 * 60_000) {
+      const usd = Number(BigInt(r.amount)) / 1e6;
+      await notifyMerchant(r.merchantWallet, {
+        title: `Paid in crypto: $${usd.toFixed(2)}`,
+        body: "The money is already in your shop wallet.",
+        url: "/dashboard/today",
+        tag: `pay-${r.receiptId}`,
+      });
+    }
     return true;
   }
 

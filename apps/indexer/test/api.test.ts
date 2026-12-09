@@ -170,3 +170,103 @@ describe("v2 endpoints", () => {
     expect(res.body.enabled).toBe(false);
   });
 });
+
+describe("growth endpoints", () => {
+  async function signed(key: `0x${string}`, action: string, payload: unknown) {
+    const { privateKeyToAccount } = await import("viem/accounts");
+    const { ACTION_TYPES, actionDomain, activeChain } = await import("@veriga/shared");
+    const acct = privateKeyToAccount(key);
+    const issuedAt = Math.floor(Date.now() / 1000);
+    const body = { signer: acct.address, action, payload: JSON.stringify(payload), issuedAt };
+    const signature = await acct.signTypedData({
+      domain: actionDomain(activeChain.id),
+      types: ACTION_TYPES,
+      primaryType: "VerigaAction",
+      message: { action, payload: body.payload, issuedAt: BigInt(issuedAt) },
+    });
+    return { ...body, signature };
+  }
+
+  let shopKey: `0x${string}`;
+  let shop: `0x${string}`;
+  const customerKey = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d" as const;
+
+  beforeAll(async () => {
+    const { generatePrivateKey, privateKeyToAccount } = await import("viem/accounts");
+    shopKey = generatePrivateKey();
+    shop = privateKeyToAccount(shopKey).address;
+    const ref = "0x1111111111111111111111111111111111111111";
+    const profile = `data:application/json;base64,${Buffer.from(JSON.stringify({ name: "Ada Fabrics", ref })).toString("base64")}`;
+    await db.merchant.create({ data: { wallet: shop, profileURI: profile, createdAt: new Date(), registeredAtBlock: "200" } });
+  });
+
+  it("credits the shop that brought a new shop in", async () => {
+    const res = await request(app).get("/api/growth/referrals/0x1111111111111111111111111111111111111111");
+    expect(res.status).toBe(200);
+    expect(res.body.shops).toHaveLength(1);
+    expect(res.body.shops[0]).toMatchObject({ wallet: shop, name: "Ada Fabrics", sales: 0 });
+    const t = await request(app).get("/api/traction");
+    expect(t.body.growth.referredShops).toBe(1);
+  });
+
+  it("lets only the shop set its loyalty reward, then counts visits against it", async () => {
+    const { generatePrivateKey } = await import("viem/accounts");
+    const stranger = await request(app).post("/api/growth/reward").send(await signed(generatePrivateKey(), "reward.set", { everyN: 2, text: "Free drink" }));
+    expect(stranger.status).toBe(403);
+    const ok = await request(app).post("/api/growth/reward").send(await signed(shopKey, "reward.set", { everyN: 2, text: "Free drink" }));
+    expect(ok.status).toBe(200);
+    expect(ok.body.reward).toEqual({ everyN: 2, text: "Free drink" });
+
+    const { privateKeyToAccount } = await import("viem/accounts");
+    const customer = privateKeyToAccount(customerKey).address;
+    for (const id of ["g1", "g2"]) {
+      await db.payment.create({
+        data: { receiptId: id, merchantWallet: shop, payer: customer, amount: "1000000", invoiceRef: "0x", timestamp: new Date(), txHash: `0x${id}`, blockNumber: "201", tier: 1, method: 2 },
+      });
+    }
+    const v = await request(app).get(`/api/growth/visits/${shop}/${customer}`);
+    expect(v.body).toMatchObject({ visits: 2, unlocked: true, reward: { everyN: 2, text: "Free drink" } });
+  });
+
+  it("summarises today and ranks shops of the week", async () => {
+    const today = await request(app).get(`/api/growth/today/${shop}?tz=0`);
+    expect(today.status).toBe(200);
+    expect(today.body.today.sales).toBe(2);
+    expect(today.body.today.volumeUSD).toBe(2);
+    expect(today.body.owed).toEqual({ count: 0, amountUSD: 0 });
+    const lb = await request(app).get("/api/growth/leaderboard");
+    expect(lb.body.leaders.map((l: { wallet: string }) => l.wallet)).toContain(shop);
+  });
+
+  it("records a debt, lets the customer confirm it on their phone, and the shop mark it paid", async () => {
+    const id = "ab".repeat(16);
+    const created = await request(app).post("/api/growth/debts").send(await signed(shopKey, "debt.create", { id, amount: "2500000", customerLabel: "Chidi", note: "2 yards" }));
+    expect(created.status).toBe(200);
+    expect(created.body.debt.amountUSD).toBe(2.5);
+
+    const pub = await request(app).get(`/api/growth/debts/${id}`);
+    expect(pub.body.shop).toBe("Ada Fabrics");
+    expect(pub.body.debt.customerLabel).toBeUndefined();
+
+    const selfConfirm = await request(app).post(`/api/growth/debts/${id}/confirm`).send(await signed(shopKey, "debt.confirm", { id }));
+    expect(selfConfirm.status).toBe(400);
+    const confirmed = await request(app).post(`/api/growth/debts/${id}/confirm`).send(await signed(customerKey, "debt.confirm", { id }));
+    expect(confirmed.body.debt.confirmedAt).toBeTruthy();
+
+    const owed = await request(app).get(`/api/growth/today/${shop}?tz=0`);
+    expect(owed.body.owed).toEqual({ count: 1, amountUSD: 2.5 });
+
+    const list = await request(app).post("/api/growth/debts/list").send(await signed(shopKey, "debt.list", {}));
+    expect(list.body.debts[0].customerLabel).toBe("Chidi");
+
+    const strangerSettle = await request(app).post(`/api/growth/debts/${id}/settle`).send(await signed(customerKey, "debt.settle", { id }));
+    expect(strangerSettle.status).toBe(403);
+    const settled = await request(app).post(`/api/growth/debts/${id}/settle`).send(await signed(shopKey, "debt.settle", { id }));
+    expect(settled.body.debt.settledAt).toBeTruthy();
+  });
+
+  it("keeps sale alerts off until push keys are configured", async () => {
+    const res = await request(app).get("/api/growth/push/key");
+    expect(res.body.enabled).toBe(false);
+  });
+});

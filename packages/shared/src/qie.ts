@@ -64,3 +64,17 @@ export function receiptsDomain(chainId: number, verifyingContract: `0x${string}`
 export function forwarderDomain(chainId: number, verifyingContract: `0x${string}`) {
   return { name: "VerigaForwarder", version: "1", chainId, verifyingContract } as const;
 }
+
+/// Off-chain app actions (shop reward, debt book, sale alerts) are signed with
+/// the same key that owns the shop or the receipt, so the API can check who
+/// asked without accounts or passwords. Nothing here touches the chain.
+export const ACTION_TYPES = {
+  VerigaAction: [
+    { name: "action", type: "string" },
+    { name: "payload", type: "string" },
+    { name: "issuedAt", type: "uint256" },
+  ],
+} as const;
+export function actionDomain(chainId: number) {
+  return { name: "Veriga App", version: "1", chainId } as const;
+}

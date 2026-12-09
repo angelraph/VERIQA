@@ -112,6 +112,55 @@ model Insight {
   createdAt                    DateTime @default(now())
 }
 
+/// One loyalty reward per shop, e.g. "every 5th visit: 10% off". Off-chain,
+/// set by a message signed with the shop's key.
+model ShopReward {
+  merchantWallet String   @id
+  everyN         Int
+  text           String
+  updatedAt      DateTime @updatedAt
+}
+
+/// Debt book: a sale the customer will pay later. The shop signs it, the
+/// customer can co-sign it from their phone, and the shop marks it paid.
+model Debt {
+  id              String    @id
+  merchantWallet  String
+  customerLabel   String    @default("")
+  /// Set once the customer co-signs from their phone.
+  customerWallet  String?
+  amount          String // QUSDC base units, like Payment.amount
+  note            String    @default("")
+  merchantSig     String
+  customerSig     String?
+  createdAt       DateTime  @default(now())
+  confirmedAt     DateTime?
+  settledAt       DateTime?
+
+  @@index([merchantWallet, settledAt])
+  @@index([customerWallet])
+}
+
+/// Web push subscriptions for sale alerts on the shop owner's phones.
+model PushSub {
+  endpoint       String   @id
+  merchantWallet String
+  p256dh         String
+  auth           String
+  createdAt      DateTime @default(now())
+
+  @@index([merchantWallet])
+}
+
+/// Relayer rate-limit hits, shared by every serverless instance.
+model RateHit {
+  id     Int      @id @default(autoincrement())
+  bucket String
+  at     DateTime @default(now())
+
+  @@index([bucket, at])
+}
+
 /// Singleton-per-key table tracking poller progress across restarts.
 model IndexerState {
   key       String @id
