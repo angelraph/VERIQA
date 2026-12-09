@@ -1,3 +1,4 @@
+import { revertReason } from "./revert";
 import { Router } from "express";
 import { createWalletClient, http, isAddress, isHex, getAddress, formatEther, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
@@ -141,7 +142,9 @@ relayRouter.post("/forward", async (req, res) => {
     }
     res.json({ txHash: hash, call: policy.functionName });
   } catch (err: any) {
-    res.status(422).json({ error: err?.shortMessage ?? "call would revert" });
+    const reason = revertReason(err, "call would revert");
+    console.error("[relay] call refused:", reason);
+    res.status(422).json({ error: reason });
   }
 });
 
@@ -196,7 +199,13 @@ relayRouter.post("/sale", async (req, res) => {
       ],
     });
     const hash = await client.writeContract({ ...sim, gas: 600_000n });
-    const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 60_000 });
+    // The simulation already passed, so the sale is all but certain. Don't keep
+    // the customer staring at a spinner: answer within 20s even if QIE is slow.
+    const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 20_000 }).catch(() => null);
+    if (!receipt) {
+      res.json({ txHash: hash, pending: true });
+      return;
+    }
     if (receipt.status !== "success") {
       res.status(422).json({ error: "The sale could not be recorded on-chain.", txHash: hash });
       return;
@@ -211,7 +220,9 @@ relayRouter.post("/sale", async (req, res) => {
     });
     res.json({ txHash: hash });
   } catch (err: any) {
-    res.status(422).json({ error: err?.shortMessage ?? "sale would revert" });
+    const reason = revertReason(err, "sale would revert");
+    console.error("[relay] sale refused:", reason, b.merchant, b.customer);
+    res.status(422).json({ error: reason });
   }
 });
 

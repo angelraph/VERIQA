@@ -1,7 +1,8 @@
 "use client";
 
 import type { PrivateKeyAccount } from "viem/accounts";
-import { FORWARD_REQUEST_TYPES, SALE_TYPES, forwarderDomain, receiptsDomain } from "@veriga/shared";
+import { createPublicClient, http, recoverTypedDataAddress } from "viem";
+import { FORWARD_REQUEST_TYPES, SALE_TYPES, forwarderDomain, receiptsDomain, activeChain } from "@veriga/shared";
 import { API_BASE, ADDR, CHAIN_ID } from "./config";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -90,7 +91,43 @@ export async function signSaleOffer(merchant: Signer, amount: bigint, validForSe
     primaryType: "SaleOffer",
     message: { merchant: merchant.address, amount, saleRef, deadline },
   });
-  return { merchant: merchant.address, amount, saleRef, deadline, merchantSignature };
+  const offer = { merchant: merchant.address, amount, saleRef, deadline, merchantSignature };
+  // Catch a bad signature here, on the seller's phone, instead of letting the
+  // customer find out after they tap "Yes, I paid".
+  if (!(await offerSignedByMerchant(offer))) {
+    throw new Error("This phone couldn't sign for your shop. Close Veriga, open it again on the phone or wallet you registered with, and make a new QR.");
+  }
+  return offer;
+}
+
+/// True when the QR really was signed by the shop it names.
+export async function offerSignedByMerchant(o: Pick<SaleOffer, "merchant" | "amount" | "saleRef" | "deadline" | "merchantSignature">): Promise<boolean> {
+  try {
+    const signer = await recoverTypedDataAddress({
+      domain: receiptsDomain(CHAIN_ID, ADDR.receipts),
+      types: { SaleOffer: SALE_TYPES.SaleOffer },
+      primaryType: "SaleOffer",
+      message: { merchant: o.merchant, amount: o.amount, saleRef: o.saleRef, deadline: o.deadline },
+      signature: o.merchantSignature,
+    });
+    if (signer.toLowerCase() === o.merchant.toLowerCase()) return true;
+  } catch {
+    // not a plain key signature; a smart wallet may still accept it below
+  }
+  // Smart-contract wallets sign differently; ask the chain. If QIE can't be
+  // reached, don't block the sale: the relayer still checks it.
+  try {
+    return await createPublicClient({ chain: activeChain, transport: http() }).verifyTypedData({
+      address: o.merchant,
+      domain: receiptsDomain(CHAIN_ID, ADDR.receipts),
+      types: { SaleOffer: SALE_TYPES.SaleOffer },
+      primaryType: "SaleOffer",
+      message: { merchant: o.merchant, amount: o.amount, saleRef: o.saleRef, deadline: o.deadline },
+      signature: o.merchantSignature,
+    });
+  } catch {
+    return true;
+  }
 }
 
 /// Customer side: confirms the sale with the phone key and submits both signatures.

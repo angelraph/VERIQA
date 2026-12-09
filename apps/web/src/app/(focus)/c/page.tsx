@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { decodeOffer, confirmSale, type SaleOffer } from "@/lib/relay";
+import { decodeOffer, confirmSale, offerSignedByMerchant, type SaleOffer } from "@/lib/relay";
 import { getOrCreateDeviceAccount, getDeviceAccount, getOrCreateTestCustomerAccount } from "@/lib/deviceKey";
 import { fetchMerchant, decodeProfile, fetchVisits, fetchReward } from "@/lib/api";
 import { joinLink, ordinal, rememberReferrer, shareText, siteOrigin } from "@/lib/share";
@@ -35,6 +35,9 @@ export default function ConfirmSalePage() {
     return () => clearInterval(t);
   }, []);
 
+  // Check the QR the moment it opens, so a bad one is explained up front
+  // instead of after the customer taps "Yes, I paid".
+  const signedOk = useQuery({ queryKey: ["offer-sig", offer?.saleRef], queryFn: () => offerSignedByMerchant(offer!), enabled: Boolean(offer), staleTime: Infinity });
   const merchant = useQuery({ queryKey: ["merchant", offer?.merchant], queryFn: () => fetchMerchant(offer!.merchant), enabled: Boolean(offer) });
   const reward = useQuery({ queryKey: ["reward", offer?.merchant], queryFn: () => fetchReward(offer!.merchant).catch(() => null), enabled: Boolean(offer) });
   // The new receipt takes a moment to be indexed, so retry until it shows up.
@@ -76,16 +79,32 @@ export default function ConfirmSalePage() {
       setError(new Error("SelfSale"));
       return;
     }
+    if (signedOk.data === false) {
+      setError(new Error("InvalidMerchantSignature"));
+      return;
+    }
+    const sentKey = `veriga.sent.${offer!.saleRef}`;
+    // On the seller's own phone, a throwaway key stands in for the customer,
+    // so a judge or a new seller can try the whole flow on one device.
+    const customerAcct = asTestCustomer ? getOrCreateTestCustomerAccount() : getOrCreateDeviceAccount();
+    let sentBefore = false;
+    try {
+      sentBefore = sessionStorage.getItem(sentKey) === "1";
+      sessionStorage.setItem(sentKey, "1");
+    } catch {}
     setState("sending");
     try {
-      // On the seller's own phone, a throwaway key stands in for the customer,
-      // so a judge or a new seller can try the whole flow on one device.
-      const customerAcct = asTestCustomer ? getOrCreateTestCustomerAccount() : getOrCreateDeviceAccount();
       const { txHash } = await confirmSale(customerAcct, offer!);
       setTxHash(txHash);
       setCustomer(customerAcct.address);
       setState("done");
     } catch (e) {
+      // A retry after a slow network: this phone's first try already went through.
+      if (sentBefore && String((e as Error)?.message ?? e).includes("SaleRefUsed")) {
+        setCustomer(customerAcct.address);
+        setState("done");
+        return;
+      }
       setError(e);
       setState("idle");
     }
@@ -195,6 +214,11 @@ export default function ConfirmSalePage() {
         <div className="mt-3 text-xs text-ink-400">
           {expired ? <span className="text-amber-600">{t("c.expired")}</span> : `${t("c.expiresIn")} ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`}
         </div>
+        {signedOk.data === false && !error && (
+          <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
+            This QR wasn&apos;t signed by the shop&apos;s phone, so it can&apos;t be recorded. Ask the seller to make a new one.
+          </p>
+        )}
         <ErrorText error={error} />
       </Card>
       <p className="px-4 text-center text-xs leading-5 text-ink-400">
