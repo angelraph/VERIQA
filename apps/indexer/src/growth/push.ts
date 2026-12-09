@@ -7,14 +7,14 @@ export function pushConfigured(): boolean {
 }
 
 export function vapidPublicKey(): string | null {
-  return process.env.VAPID_PUBLIC_KEY ?? null;
+  return process.env.VAPID_PUBLIC_KEY?.trim() || null;
 }
 
 let configured = false;
 async function webpush() {
   const mod = (await import("web-push")).default;
   if (!configured) {
-    mod.setVapidDetails(process.env.VAPID_SUBJECT || "https://veriga.xyz", process.env.VAPID_PUBLIC_KEY!, process.env.VAPID_PRIVATE_KEY!);
+    mod.setVapidDetails(process.env.VAPID_SUBJECT?.trim() || "https://veriga.xyz", process.env.VAPID_PUBLIC_KEY!.trim(), process.env.VAPID_PRIVATE_KEY!.trim());
     configured = true;
   }
   return mod;
