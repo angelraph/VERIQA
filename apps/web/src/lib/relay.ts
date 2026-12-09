@@ -128,7 +128,8 @@ export async function offerSignedByMerchant(o: Pick<SaleOffer, "merchant" | "amo
     // not a plain key signature; a smart wallet may still accept it below
   }
   // Smart-contract wallets sign differently; ask the chain. If QIE can't be
-  // reached, don't block the sale: the relayer still checks it.
+  // reached, treat it as failed: wallet shops then fall back to approving
+  // the sale from their wallet, which always works.
   try {
     return await createPublicClient({ chain: activeChain, transport: http() }).verifyTypedData({
       address: o.merchant,
@@ -139,7 +140,7 @@ export async function offerSignedByMerchant(o: Pick<SaleOffer, "merchant" | "amo
       signature: o.merchantSignature,
     });
   } catch {
-    return true;
+    return false;
   }
 }
 
