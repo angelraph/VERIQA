@@ -17,6 +17,7 @@ export const PROOF_LINKS: NavItem[] = [
   { href: "/traction", label: "Live traction", body: "Real merchants and customers, counted honestly" },
   { href: "/explore", label: "Merchant directory", body: "Browse every shop and its public record" },
   { href: "/security", label: "Security", body: "What the contracts guarantee, and what they don't" },
+  { href: "/status", label: "Status", body: "Live health of the app, chain sync and gas relayer" },
 ];
 
 export const DEV_LINKS: NavItem[] = [
@@ -44,6 +45,7 @@ export const FOOTER_COLUMNS: { title: string; links: NavItem[] }[] = [
       { href: "/traction", label: "Live traction" },
       { href: "/explore", label: "Merchant directory" },
       { href: "/security", label: "Security" },
+      { href: "/status", label: "Status" },
       { href: "/me/receipts", label: "My receipts" },
     ],
   },
