@@ -46,7 +46,7 @@ export function ogCard(opts: { eyebrow: string; title: string; subtitle?: string
       >
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <div style={{ display: "flex", fontSize: 38, fontWeight: 800 }}>Veriga</div>
-          <div style={{ display: "flex", fontSize: 24, padding: "8px 20px", borderRadius: 999, background: "rgba(255,255,255,0.14)" }}>✓ Verified on QIE</div>
+          <div style={{ display: "flex", fontSize: 24, padding: "8px 20px", borderRadius: 999, background: "rgba(255,255,255,0.14)" }}>Verified on QIE</div>
         </div>
         <div style={{ display: "flex", flexDirection: "column" }}>
           <div style={{ display: "flex", fontSize: 28, color: "#c9c2ff", letterSpacing: 2, textTransform: "uppercase" }}>{opts.eyebrow}</div>

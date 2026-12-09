@@ -129,7 +129,7 @@ function ShopsOfTheWeek() {
               <div className="mt-1 truncate font-semibold">{l.name}</div>
               <div className="truncate text-xs text-ink-500">{[l.category, l.city].filter(Boolean).join(" · ") || "Shop"}</div>
               <div className="mt-2 text-sm">
-                <b>{l.customers}</b> customers, {l.sales} sales
+                <b>{l.customers}</b> customer{l.customers === 1 ? "" : "s"}, {l.sales} sale{l.sales === 1 ? "" : "s"}
               </div>
             </Link>
           </li>

@@ -22,6 +22,6 @@ export default async function Image({ params }: { params: { id: string } }) {
     subtitle: "Every sale confirmed by the customer. Nobody can change it.",
     big: String(m.trustScore),
     bigLabel: "trust score",
-    chips: [`${sales} verified sales`, `${m.scoreBreakdown.distinctCustomers} customers`],
+    chips: [`${sales} verified sale${sales === 1 ? "" : "s"}`, `${m.scoreBreakdown.distinctCustomers} customer${m.scoreBreakdown.distinctCustomers === 1 ? "" : "s"}`],
   });
 }
