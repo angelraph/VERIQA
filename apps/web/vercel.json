@@ -5,7 +5,7 @@
       "schedule": "10 0 * * *"
     },
     {
-      "path": "/api/traction",
+      "path": "/api/cron/sync",
       "schedule": "*/5 * * * *"
     }
   ]

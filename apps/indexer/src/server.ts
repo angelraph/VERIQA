@@ -48,6 +48,26 @@ const catchUp: express.RequestHandler = (_req, _res, next) => {
 };
 app.use(["/api/merchants", "/api/customers", "/api/traction", "/api/receipts", "/api/credit", "/api/growth"], catchUp);
 
+// Keep-warm job from Vercel Cron, every few minutes: fully catches up on the
+// chain before responding. A real page request's own catch-up (see
+// syncIfStale) is capped short so visitors never wait on it; relying on that
+// capped call to finish "in the background" after the response is sent isn't
+// safe on serverless (the function can be frozen right after responding), so
+// this cron is what actually keeps the indexer caught up. Vercel signs cron
+// calls with CRON_SECRET.
+app.get("/api/cron/sync", async (req, res) => {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || req.headers.authorization !== `Bearer ${secret}`) {
+    res.status(401).json({ error: "unauthorized" });
+    return;
+  }
+  try {
+    res.json({ ok: true, ...(await syncNow()) });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: (e as Error).message });
+  }
+});
+
 // Daily job from Vercel Cron: catch up on the chain, then checkpoint scores
 // on-chain if a score publisher key is configured. Vercel signs cron calls
 // with CRON_SECRET.
