@@ -17,6 +17,20 @@ export function teamWallets(): Set<string> {
   );
 }
 
+/// Wallets excluded because on-chain evidence shows them used to fake activity
+/// (one actor behind a "merchant" and its "customers"), not because Veriga's
+/// team controls them. Kept separate from TEAM_WALLETS so the public count
+/// says why each wallet was excluded, and the merchant stays visible (just
+/// marked) instead of disappearing from the directory.
+export function flaggedWallets(): Set<string> {
+  return new Set(
+    (process.env.FLAGGED_WALLETS ?? "")
+      .split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean)
+  );
+}
+
 export interface TractionPayment {
   receiptId: string;
   merchantWallet: string;
@@ -35,13 +49,14 @@ export function computeTraction(
   payments: TractionPayment[],
   merchants: { wallet: string; createdAt: Date }[],
   team: Set<string>,
-  now = new Date()
+  now = new Date(),
+  flagged: Set<string> = new Set()
 ) {
   const merchantSet = new Set(merchants.map((m) => m.wallet.toLowerCase()));
   const isOrganic = (p: TractionPayment) => {
     const payer = p.payer.toLowerCase();
     const merchant = p.merchantWallet.toLowerCase();
-    if (team.has(payer) || team.has(merchant)) return false;
+    if (team.has(payer) || team.has(merchant) || flagged.has(payer) || flagged.has(merchant)) return false;
     if (payer === merchant || merchantSet.has(payer)) return false;
     return true;
   };
@@ -107,7 +122,7 @@ export function computeTraction(
 
   return {
     organic: {
-      merchantsRegistered: [...merchantSet].filter((m) => !team.has(m)).length,
+      merchantsRegistered: [...merchantSet].filter((m) => !team.has(m) && !flagged.has(m)).length,
       merchantsWithSales: merchantsWithSales.size,
       activeMerchants7d: activeMerchants7d.size,
       distinctCustomers: customers.size,
@@ -123,6 +138,7 @@ export function computeTraction(
       receipts: payments.length - organic.length,
       volumeUSD: Math.round((sumUSD(payments) - sumUSD(organic)) * 100) / 100,
       teamWalletCount: team.size,
+      flaggedWalletCount: flagged.size,
     },
     daily: days,
     signers: {
@@ -151,12 +167,16 @@ tractionRouter.get("/", async (_req, res) => {
     db.advance.findMany({ select: { principal: true, status: true, merchantWallet: true } }),
   ]);
   const team = teamWallets();
-  const t = computeTraction(payments, merchants, team);
-  const orgAdvances = advances.filter((a) => !team.has(a.merchantWallet.toLowerCase()));
+  const flagged = flaggedWallets();
+  const t = computeTraction(payments, merchants, team, new Date(), flagged);
+  const orgAdvances = advances.filter(
+    (a) => !team.has(a.merchantWallet.toLowerCase()) && !flagged.has(a.merchantWallet.toLowerCase())
+  );
   // Shops that signed up from another shop's customer screen or shared link.
   const referredShops = merchants.filter((m) => {
     const ref = referrerOf(m.profileURI);
-    return ref !== null && ref !== m.wallet.toLowerCase() && !team.has(m.wallet.toLowerCase());
+    const wallet = m.wallet.toLowerCase();
+    return ref !== null && ref !== wallet && !team.has(wallet) && !flagged.has(wallet);
   }).length;
   res.json({
     ...t,
@@ -170,6 +190,6 @@ tractionRouter.get("/", async (_req, res) => {
     },
     generatedAt: new Date().toISOString(),
     method:
-      "Organic excludes team wallets (TEAM_WALLETS), merchants paying themselves, and payments where the payer is itself a registered merchant.",
+      "Organic excludes team wallets (TEAM_WALLETS), wallets flagged for faked activity (FLAGGED_WALLETS), merchants paying themselves, and payments where the payer is itself a registered merchant.",
   });
 });

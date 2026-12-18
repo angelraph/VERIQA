@@ -8,6 +8,7 @@ import { buildCamt053 } from "../statements/camt053";
 import type { StatementInput } from "../statements/statement";
 import { computeWeeklyStats } from "../insights/computeStats";
 import { generateTemplateSummary } from "../insights/template";
+import { flaggedWallets } from "./traction";
 
 export const merchantsRouter = Router();
 
@@ -55,7 +56,11 @@ merchantsRouter.get("/", async (_req, res) => {
   }
   const now = new Date();
   const team = new Set((process.env.TEAM_WALLETS ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean));
+  const flagged = flaggedWallets();
   res.json({
+    // Team wallets are hidden (they're not real shops). A flagged wallet
+    // stays in the directory, clearly marked, instead of disappearing: the
+    // point of flagging it is to show our work, not to hide the evidence.
     merchants: merchants.filter((m) => !team.has(m.wallet.toLowerCase())).map((m) => {
       const ps = byMerchant.get(m.wallet) ?? [];
       const mine = advances.filter((a) => a.merchantWallet === m.wallet);
@@ -73,6 +78,7 @@ merchantsRouter.get("/", async (_req, res) => {
       const last = ps.reduce<Date | null>((acc, p) => (!acc || p.timestamp > acc ? p.timestamp : acc), null);
       return {
         ...m,
+        flaggedForFakeActivity: flagged.has(m.wallet.toLowerCase()),
         trustScore: computeTrustScore(inputs).score,
         sales: ps.length,
         customers: inputs.distinctCustomers,

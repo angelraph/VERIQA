@@ -7,7 +7,7 @@ import { computeToday, visitState, weeklyLeaders } from "../growth/compute";
 import { decodeProfileURI, referrerOf } from "../growth/profile";
 import { notifyMerchant, pushConfigured, vapidPublicKey } from "../growth/push";
 import { resolveMerchantParam } from "./merchants";
-import { teamWallets } from "./traction";
+import { flaggedWallets, teamWallets } from "./traction";
 
 /// Features that make Veriga worth opening every day and worth passing on:
 /// today's summary, referrals, loyalty rewards, the debt book, shops of the
@@ -109,7 +109,7 @@ growthRouter.get("/leaderboard", async (_req, res) => {
     db.merchant.findMany({ select: { wallet: true, profileURI: true, qieName: true } }),
   ]);
   const byWallet = new Map(merchants.map((m) => [m.wallet, m]));
-  const leaders = weeklyLeaders(payments, merchants.map((m) => m.wallet), teamWallets());
+  const leaders = weeklyLeaders(payments, merchants.map((m) => m.wallet), new Set([...teamWallets(), ...flaggedWallets()]));
   res.json({
     leaders: leaders.map((l, i) => {
       const m = byWallet.get(l.wallet);
