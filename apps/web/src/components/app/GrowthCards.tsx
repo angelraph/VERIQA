@@ -7,7 +7,7 @@ import { fetchReward, fetchReferrals, fetchPushKey } from "@/lib/api";
 import { postAction, type ActionSigner } from "@/lib/appActions";
 import { exportDeviceKey } from "@/lib/deviceKey";
 import { API_BASE } from "@/lib/config";
-import { sealKey, passcodeProblem, restoreLink } from "@/lib/backup";
+import { sealKey, passcodeProblem, restoreLink, staffJoinLink } from "@/lib/backup";
 import { joinLink, shareText } from "@/lib/share";
 import { Card, Button, ErrorText } from "@/components/ui";
 import { WhatsAppButton } from "@/components/WhatsAppIcon";
@@ -317,6 +317,84 @@ export function BackupCard() {
         <div className="mt-2 rounded-xl bg-amber-50 p-4 ring-1 ring-amber-200">
           <div className="text-xs font-semibold text-amber-600">Anyone with this key controls your shop. Never share it.</div>
           <div className="mt-2 break-all font-mono text-sm text-ink-900">{exportDeviceKey()}</div>
+        </div>
+      )}
+      <ErrorText error={error} />
+    </Card>
+  );
+}
+
+/// A staff/cashier sign-in. There is no separate on-chain cashier identity, so
+/// this shares the shop's own signing key with their phone (the same way
+/// BackupCard above does for a new owner phone) but tags that phone as a
+/// cashier: the app then shows it only Sell and Today, nothing else.
+export function StaffCard() {
+  const [name, setName] = useState("");
+  const [pass, setPass] = useState("");
+  const [pass2, setPass2] = useState("");
+  const [link, setLink] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const problem = pass ? passcodeProblem(pass) : null;
+
+  async function make() {
+    setError(null);
+    setBusy(true);
+    try {
+      const k = exportDeviceKey();
+      if (!k) throw new Error("There is no shop key on this phone.");
+      const blob = await sealKey(k, pass);
+      setLink(staffJoinLink(blob, name));
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function reset() {
+    setLink(null);
+    setName("");
+    setPass("");
+    setPass2("");
+  }
+
+  return (
+    <Card>
+      <h2 className="font-semibold">Add a cashier</h2>
+      <p className="mt-1 text-sm text-ink-500">
+        Give someone on your team their own phone for ringing up sales, without handing them your settings, statements or key. They sign in once with a code you
+        make here and a passcode only the two of you know.
+      </p>
+      {!link ? (
+        <div className="mt-4 grid gap-3 sm:max-w-md">
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="Their name (e.g. Amaka)" className="input" />
+          <input type="password" value={pass} onChange={(e) => setPass(e.target.value)} placeholder="Choose a passcode (6+ characters)" className="input" autoComplete="new-password" />
+          <input type="password" value={pass2} onChange={(e) => setPass2(e.target.value)} placeholder="Type it again" className="input" autoComplete="new-password" />
+          {problem && <p className="text-sm text-amber-700">{problem}</p>}
+          {pass2 && pass !== pass2 && <p className="text-sm text-amber-700">The two passcodes don&apos;t match.</p>}
+          <Button loading={busy} disabled={name.trim().length < 2 || !pass || Boolean(problem) || pass !== pass2} onClick={make}>
+            Create their sign-in
+          </Button>
+          <p className="text-xs text-ink-400">
+            This shares your shop&apos;s signing key with their phone, so only add someone you trust. There&apos;s no way yet to cut off one cashier&apos;s phone
+            without affecting the others, since they share the same key under the hood, so share the link and passcode directly, never in public or in a group chat.
+          </p>
+        </div>
+      ) : (
+        <div className="mt-4 grid gap-4 sm:grid-cols-[auto_1fr] sm:items-start">
+          <div className="rounded-2xl bg-white p-3 ring-1 ring-ink-200">
+            <QRCodeSVG value={link} size={180} />
+          </div>
+          <div className="space-y-3 text-sm text-ink-600">
+            <p>
+              Show <b>{name || "them"}</b> this QR to scan, or send the link below. Tell them the passcode out loud, never by text or email.
+            </p>
+            <div className="break-all rounded-xl bg-canvas p-3 font-mono text-xs text-ink-500">{link}</div>
+            <Button variant="ghost" onClick={reset}>
+              Add another
+            </Button>
+          </div>
         </div>
       )}
       <ErrorText error={error} />

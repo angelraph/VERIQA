@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { privateKeyToAccount } from "viem/accounts";
 import { openBackup, looksLikeBackup } from "@/lib/backup";
-import { getDeviceAccount, importDeviceKey } from "@/lib/deviceKey";
+import { getDeviceAccount, importDeviceKey, setStaffDevice } from "@/lib/deviceKey";
 import { fetchMerchant, decodeProfile } from "@/lib/api";
 import { Button, Card, ErrorText } from "@/components/ui";
 
@@ -19,10 +19,14 @@ export default function RestorePage() {
   const [existing, setExisting] = useState<string | null>(null);
   const [overwriteOk, setOverwriteOk] = useState(false);
   const [done, setDone] = useState<string | null>(null);
+  const [staffName, setStaffName] = useState<string | null>(null);
 
   useEffect(() => {
     const h = window.location.hash.slice(1);
-    if (looksLikeBackup(h)) setBlob(h);
+    const [blobPart, ...rest] = h.split("&");
+    if (looksLikeBackup(blobPart)) setBlob(blobPart);
+    const staffParam = rest.find((p) => p.startsWith("staff="));
+    if (staffParam) setStaffName(decodeURIComponent(staffParam.slice("staff=".length)));
     // Clear the backup from the address bar and history once it is read.
     if (h) history.replaceState(null, "", window.location.pathname);
     setExisting(getDeviceAccount()?.address ?? null);
@@ -46,6 +50,7 @@ export default function RestorePage() {
   function finish() {
     if (!pending) return;
     importDeviceKey(pending.key);
+    if (staffName) setStaffDevice(staffName);
     setDone(pending.shop ?? pending.address);
   }
 
@@ -53,16 +58,28 @@ export default function RestorePage() {
     return (
       <Card className="text-center">
         <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-mint-50 text-2xl text-mint-600">✓</div>
-        <h1 className="mt-4 text-2xl font-bold">Your shop is on this phone</h1>
-        <p className="mt-2 text-ink-500">{done} is ready. Your sales history and trust score came with it, because they live on QIE.</p>
-        <div className="mt-6 grid grid-cols-2 gap-2">
-          <Link href="/sell" className="rounded-full bg-brand py-3 font-semibold text-white shadow-glow">
-            Record a sale
-          </Link>
-          <Link href="/dashboard" className="rounded-full bg-white py-3 font-semibold ring-1 ring-ink-200">
-            Dashboard
-          </Link>
-        </div>
+        {staffName ? (
+          <>
+            <h1 className="mt-4 text-2xl font-bold">You&apos;re set up to sell for {done}</h1>
+            <p className="mt-2 text-ink-500">Signed in as {staffName}. This phone can ring up sales, nothing else.</p>
+            <Link href="/sell" className="mt-6 block rounded-full bg-brand py-3 font-semibold text-white shadow-glow">
+              Record a sale
+            </Link>
+          </>
+        ) : (
+          <>
+            <h1 className="mt-4 text-2xl font-bold">Your shop is on this phone</h1>
+            <p className="mt-2 text-ink-500">{done} is ready. Your sales history and trust score came with it, because they live on QIE.</p>
+            <div className="mt-6 grid grid-cols-2 gap-2">
+              <Link href="/sell" className="rounded-full bg-brand py-3 font-semibold text-white shadow-glow">
+                Record a sale
+              </Link>
+              <Link href="/dashboard" className="rounded-full bg-white py-3 font-semibold ring-1 ring-ink-200">
+                Dashboard
+              </Link>
+            </div>
+          </>
+        )}
       </Card>
     );
   }
@@ -72,8 +89,10 @@ export default function RestorePage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-3xl font-bold">Restore your shop</h1>
-        <p className="mt-1 text-ink-500">Bring your Veriga shop to this phone with your backup and passcode.</p>
+        <h1 className="text-3xl font-bold">{staffName ? `Set up this phone for ${staffName}` : "Restore your shop"}</h1>
+        <p className="mt-1 text-ink-500">
+          {staffName ? "The shop owner shared a cashier sign-in. Type the passcode they gave you." : "Bring your Veriga shop to this phone with your backup and passcode."}
+        </p>
       </div>
       <Card>
         {!pending ? (
@@ -104,7 +123,7 @@ export default function RestorePage() {
               </label>
             )}
             <Button disabled={Boolean(replacing) && !overwriteOk} onClick={finish}>
-              Put this shop on this phone
+              {staffName ? `Set up this phone for ${staffName}` : "Put this shop on this phone"}
             </Button>
           </div>
         )}

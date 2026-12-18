@@ -6,7 +6,7 @@ import { merchantRegistryAbi } from "@veriga/shared";
 import { useShop, ShopGate } from "@/components/app/useShop";
 import { ADDR } from "@/lib/config";
 import { encodeProfile } from "@/lib/api";
-import { RewardCard, AlertsCard, BackupCard } from "@/components/app/GrowthCards";
+import { RewardCard, AlertsCard, BackupCard, StaffCard } from "@/components/app/GrowthCards";
 import { CURRENCIES, useCurrency } from "@/lib/money";
 import { Card, Button, Badge, ErrorText, AddressLink } from "@/components/ui";
 
@@ -134,6 +134,7 @@ function Settings() {
       {id.address && <RewardCard shop={id.address} signer={id} />}
       <AlertsCard signer={id} />
       {id.mode === "device" && <BackupCard />}
+      {id.mode === "device" && <StaffCard />}
 
       <Card>
         <h2 className="font-semibold">Pause your shop</h2>

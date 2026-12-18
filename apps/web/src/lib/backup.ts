@@ -51,3 +51,11 @@ export function restoreLink(blob: string): string {
   const origin = typeof window !== "undefined" ? window.location.origin : "https://veriga.xyz";
   return `${origin}/restore#${blob}`;
 }
+
+/// Same backup blob, but tagged with a cashier's name so /restore sets this
+/// phone up in cashier mode instead of as a full replacement of the owner's
+/// own phone.
+export function staffJoinLink(blob: string, staffName: string): string {
+  const origin = typeof window !== "undefined" ? window.location.origin : "https://veriga.xyz";
+  return `${origin}/restore#${blob}&staff=${encodeURIComponent(staffName.trim().slice(0, 40))}`;
+}

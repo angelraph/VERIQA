@@ -73,5 +73,58 @@ export function importDeviceKey(key: string): PrivateKeyAccount {
   const k = key.trim();
   if (!/^0x[0-9a-fA-F]{64}$/.test(k)) throw new Error("That is not a valid key.");
   window.localStorage.setItem(STORAGE_KEY, k);
+  clearStaffDevice();
   return privateKeyToAccount(k as `0x${string}`);
+}
+
+/// A phone set up as a cashier: it holds the shop's own signing key (there is
+/// no separate on-chain cashier identity), but the app restricts its screens
+/// to Sell and Today, and labels sales with the name chosen when it was paired.
+const ROLE_KEY = "veriga.deviceRole.v1";
+const STAFF_NAME_KEY = "veriga.staffName.v1";
+
+export function isStaffDevice(): boolean {
+  try {
+    return window.localStorage.getItem(ROLE_KEY) === "staff";
+  } catch {
+    return false;
+  }
+}
+
+export function getStaffName(): string | null {
+  try {
+    return window.localStorage.getItem(STAFF_NAME_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStaffDevice(name: string) {
+  try {
+    window.localStorage.setItem(ROLE_KEY, "staff");
+    window.localStorage.setItem(STAFF_NAME_KEY, name.trim().slice(0, 40));
+  } catch {
+    // Private browsing: the role works for this session only.
+  }
+}
+
+export function clearStaffDevice() {
+  try {
+    window.localStorage.removeItem(ROLE_KEY);
+    window.localStorage.removeItem(STAFF_NAME_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+/// Fully signs this phone out: removes the shop key and the cashier tag, so
+/// nothing of the shop is left on a device that is being handed back or
+/// retired.
+export function signOutDevice() {
+  try {
+    window.localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+  clearStaffDevice();
 }

@@ -1,14 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState, type ReactNode } from "react";
 import { Logo } from "@/components/brand/Logo";
 import { ConnectWalletButton } from "@/components/ConnectWalletButton";
 import { useIdentity } from "@/lib/identity";
 import { useMerchant } from "@/lib/useMerchant";
 import { useLang } from "@/lib/i18n";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
+import { isStaffDevice, getStaffName, signOutDevice } from "@/lib/deviceKey";
 
 const ICONS: Record<string, ReactNode> = {
   home: <path d="M3 10.5 12 4l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5Z" />,
@@ -41,6 +42,10 @@ const NAV = [
 
 const MOBILE = ["/dashboard", "/dashboard/today", "/sell", "/dashboard/debts", "/dashboard/settings"];
 
+/// A cashier's phone only ever gets Sell and Today: it holds the shop's key,
+/// but has no business touching settings, statements or the lending side.
+const STAFF_HREFS = ["/dashboard/today", "/sell"];
+
 function Icon({ name }: { name: string }) {
   return (
     <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -51,10 +56,33 @@ function Icon({ name }: { name: string }) {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname() ?? "";
+  const router = useRouter();
   const id = useIdentity();
   const m = useMerchant(id.address);
   const { t } = useLang();
   const isActive = (href: string, exact?: boolean) => (exact ? path === href : path === href || path.startsWith(href + "/"));
+
+  const [staff, setStaff] = useState<{ isStaff: boolean; name: string | null }>({ isStaff: false, name: null });
+  useEffect(() => {
+    setStaff({ isStaff: isStaffDevice(), name: getStaffName() });
+  }, []);
+
+  // A cashier's phone only has Sell and Today in the nav, but typing another
+  // dashboard URL directly would otherwise still get there, so this also
+  // guards by the actual path, not just by what's clickable.
+  useEffect(() => {
+    if (!staff.isStaff) return;
+    const allowed = STAFF_HREFS.some((h) => path === h || path.startsWith(h + "/"));
+    if (!allowed) router.replace("/dashboard/today");
+  }, [staff.isStaff, path, router]);
+
+  const nav = staff.isStaff ? NAV.filter((n) => STAFF_HREFS.includes(n.href)) : NAV;
+  const mobileHrefs = staff.isStaff ? STAFF_HREFS : MOBILE;
+
+  function endShift() {
+    signOutDevice();
+    router.push("/");
+  }
 
   return (
     <div className="min-h-screen bg-canvas">
@@ -64,14 +92,21 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Logo size="sm" />
           </Link>
         </div>
-        {m.registered && (
-          <div className="mx-3 mb-3 rounded-xl bg-canvas p-3 ring-1 ring-ink-200/60">
-            <div className="truncate text-sm font-semibold text-ink-900">{m.profile.name}</div>
-            <div className="truncate text-xs text-ink-500">{m.qieName ?? (id.mode === "device" ? "Phone key" : "QIE Wallet")}</div>
+        {staff.isStaff ? (
+          <div className="mx-3 mb-3 rounded-xl bg-violet-50 p-3 ring-1 ring-violet-200/60">
+            <div className="text-xs font-medium uppercase tracking-wide text-violet-500">Cashier mode</div>
+            <div className="truncate text-sm font-semibold text-violet-900">{staff.name ?? "Staff"}</div>
           </div>
+        ) : (
+          m.registered && (
+            <div className="mx-3 mb-3 rounded-xl bg-canvas p-3 ring-1 ring-ink-200/60">
+              <div className="truncate text-sm font-semibold text-ink-900">{m.profile.name}</div>
+              <div className="truncate text-xs text-ink-500">{m.qieName ?? (id.mode === "device" ? "Phone key" : "QIE Wallet")}</div>
+            </div>
+          )
         )}
         <nav className="flex-1 space-y-0.5 px-3">
-          {NAV.map((n) => (
+          {nav.map((n) => (
             <Link
               key={n.href}
               href={n.href}
@@ -83,14 +118,22 @@ export function AppShell({ children }: { children: ReactNode }) {
           ))}
         </nav>
         <div className="space-y-2 border-t border-ink-200/70 p-3">
-          {m.registered && id.address && (
-            <Link href={`/m/${m.qieName ?? id.address}`} className="flex items-center justify-between rounded-lg px-3 py-2 text-sm text-ink-600 hover:bg-ink-100">
-              Public profile <span>↗</span>
-            </Link>
+          {staff.isStaff ? (
+            <button onClick={endShift} className="block w-full rounded-lg px-3 py-2 text-left text-sm text-ink-500 hover:bg-ink-100">
+              End shift on this phone
+            </button>
+          ) : (
+            <>
+              {m.registered && id.address && (
+                <Link href={`/m/${m.qieName ?? id.address}`} className="flex items-center justify-between rounded-lg px-3 py-2 text-sm text-ink-600 hover:bg-ink-100">
+                  Public profile <span>↗</span>
+                </Link>
+              )}
+              <Link href="/" className="block rounded-lg px-3 py-2 text-sm text-ink-500 hover:bg-ink-100">
+                Back to the Veriga site
+              </Link>
+            </>
           )}
-          <Link href="/" className="block rounded-lg px-3 py-2 text-sm text-ink-500 hover:bg-ink-100">
-            Back to the Veriga site
-          </Link>
         </div>
       </aside>
 
@@ -100,21 +143,23 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Link href="/" className="lg:hidden" aria-label="Veriga home">
               <Logo size="sm" />
             </Link>
-            <div className="hidden text-sm text-ink-500 lg:block">{t(NAV.find((n) => isActive(n.href, n.exact))?.label ?? "Veriga")}</div>
+            <div className="hidden text-sm text-ink-500 lg:block">
+              {staff.isStaff ? `Cashier mode: ${staff.name ?? "Staff"}` : t(nav.find((n) => isActive(n.href, n.exact))?.label ?? "Veriga")}
+            </div>
             <div className="flex items-center gap-2">
               <LanguageSwitch />
               <Link href="/sell" className="hidden rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white shadow-glow sm:inline-flex">
                 {t("nav.record")}
               </Link>
-              <ConnectWalletButton compact />
+              {!staff.isStaff && <ConnectWalletButton compact />}
             </div>
           </div>
         </header>
         <main className="mx-auto max-w-6xl px-4 pb-28 pt-6 sm:px-6 lg:pb-12">{children}</main>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-ink-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-        {NAV.filter((n) => MOBILE.includes(n.href)).map((n) => (
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid border-t border-ink-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" style={{ gridTemplateColumns: `repeat(${mobileHrefs.length}, minmax(0, 1fr))` }}>
+        {NAV.filter((n) => mobileHrefs.includes(n.href)).map((n) => (
           <Link key={n.href} href={n.href} className={`flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium ${isActive(n.href, n.exact) ? "text-violet-700" : "text-ink-500"}`}>
             <Icon name={n.icon} />
             {t(n.label)}
