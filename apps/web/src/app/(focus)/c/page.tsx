@@ -195,14 +195,14 @@ export default function ConfirmSalePage() {
           {samePhone ? (
             <>
               <div className="rounded-2xl bg-amber-50 p-4 text-left text-sm text-amber-900 ring-1 ring-amber-200">
-                <div className="font-semibold">This is the shop&apos;s own phone</div>
+                <div className="font-semibold">Confirming without a second phone</div>
                 <p className="mt-1">
-                  Normally your customer scans this on their phone. To try it on one device, confirm as a test customer. Test confirmations are real
-                  on-chain receipts, and like every cash sale they never raise how much the shop can borrow.
+                  Your customer normally scans this on their own phone. If they don&apos;t have one on them, you can confirm here instead. It is saved
+                  as a real, on-chain receipt, just like every cash sale, though it never raises how much the shop can borrow.
                 </p>
               </div>
               <Button className="w-full py-4 text-lg" onClick={() => confirm(true)} loading={state === "sending"} disabled={expired}>
-                {state === "sending" ? t("c.recording") : "Confirm as a test customer"}
+                {state === "sending" ? t("c.recording") : "Confirm this sale"}
               </Button>
             </>
           ) : (

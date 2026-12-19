@@ -249,7 +249,7 @@ function Sell() {
               </div>
               {mode === "cash" && (
                 <a href={cashUrl} target="_blank" rel="noreferrer" className="mt-3 inline-block text-xs font-medium text-violet-700 hover:underline">
-                  Testing on one phone? Open the customer screen here
+                  No second phone for the customer? Confirm the sale here instead
                 </a>
               )}
               <p className="mt-4 text-xs leading-5 text-ink-400">
