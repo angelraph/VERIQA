@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { QRCodeSVG } from "qrcode.react";
-import { fetchReward, fetchReferrals, fetchPushKey } from "@/lib/api";
+import { fetchReward, fetchReferrals, fetchPushKey, type SaleRecord } from "@/lib/api";
 import { postAction, type ActionSigner } from "@/lib/appActions";
 import { exportDeviceKey } from "@/lib/deviceKey";
 import { API_BASE } from "@/lib/config";
@@ -228,6 +228,37 @@ export function BackupNudge({ sales, isDevice }: { sales: number; isDevice: bool
       </span>
       <span className="shrink-0 font-semibold">Back up ›</span>
     </a>
+  );
+}
+
+/// A shop that used to sell regularly and has gone quiet gets a gentle nudge,
+/// with a one-tap message ready to send to its own customers on WhatsApp.
+/// Veriga has no phone numbers to message directly, so this is the owner's
+/// own outreach, just made one tap instead of a blank chat box.
+const QUIET_AFTER_DAYS = 5;
+const QUIET_MIN_SALES = 3;
+
+export function QuietShopNudge({ sales, name }: { sales: SaleRecord[]; name: string }) {
+  const last = sales.reduce<number | null>((acc, s) => {
+    const t = new Date(s.timestamp).getTime();
+    return acc === null || t > acc ? t : acc;
+  }, null);
+  if (last === null || sales.length < QUIET_MIN_SALES) return null;
+  const days = Math.floor((Date.now() - last) / 86_400_000);
+  if (days < QUIET_AFTER_DAYS) return null;
+
+  return (
+    <div className="flex flex-col gap-3 rounded-2xl bg-violet-50 p-4 text-sm text-violet-900 ring-1 ring-violet-200 sm:flex-row sm:items-center sm:justify-between">
+      <span>
+        <b>It&apos;s been {days} days since your last recorded sale.</b> A quick message to your regulars can bring them back in.
+      </span>
+      <WhatsAppButton
+        className="shrink-0"
+        onClick={() => shareText(`Still open and still recording every sale on Veriga at ${name}. Come through today!`)}
+      >
+        Remind your customers
+      </WhatsAppButton>
+    </div>
   );
 }
 

@@ -18,7 +18,7 @@ import { fetchLiveInsight } from "@/lib/api";
 import { InstallApp } from "@/components/InstallApp";
 import { YourMoney } from "@/components/app/YourMoney";
 import { useCustomerNames } from "@/lib/customerNames";
-import { ReferralCard, BackupNudge } from "@/components/app/GrowthCards";
+import { ReferralCard, BackupNudge, QuietShopNudge } from "@/components/app/GrowthCards";
 
 const DAY = 86_400_000;
 
@@ -185,6 +185,7 @@ function Overview() {
       </div>
 
       <BackupNudge sales={sales.length} isDevice={id.mode === "device"} />
+      <QuietShopNudge sales={sales} name={m.profile.name} />
       <WeeklyInsight id={id.address!} />
       <ReferralCard shop={id.address!} name={m.profile.name} />
       <YourMoney />
