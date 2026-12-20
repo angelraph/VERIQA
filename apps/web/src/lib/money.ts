@@ -48,7 +48,19 @@ export function useCurrency(): [string, (c: string) => void] {
 }
 
 export function useFx() {
-  return useQuery({ queryKey: ["fx"], queryFn: fetchFx, staleTime: 10 * 60_000, retry: 1 });
+  return useQuery({
+    queryKey: ["fx"],
+    queryFn: fetchFx,
+    staleTime: 10 * 60_000,
+    retry: 5,
+    retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 10_000),
+    // A cold start or a flaky rate source can answer with USD only. Keep
+    // trying in the background instead of leaving a shop stuck mid-sale.
+    refetchInterval: (query) => {
+      const rates = query.state.data?.rates;
+      return rates && Object.keys(rates).length > 1 ? false : 5_000;
+    },
+  });
 }
 
 export function symbolFor(code: string): string {
