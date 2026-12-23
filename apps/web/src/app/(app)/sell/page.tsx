@@ -43,7 +43,12 @@ function Sell() {
   const [origin, setOrigin] = useState("");
   const [approving, setApproving] = useState(false);
   const [approvedTx, setApprovedTx] = useState<string | null>(null);
-  useEffect(() => setOrigin(window.location.origin), []);
+  useEffect(() => {
+    setOrigin(window.location.origin);
+    // The Capital page links here with ?mode=crypto when a shop is collecting
+    // crypto-paid sales toward its first advance.
+    if (new URLSearchParams(window.location.search).get("mode") === "crypto") setMode("crypto");
+  }, []);
 
   const localAmount = Number(entry || "0");
   const usd = money.currency === "USD" ? localAmount : money.toUSD(localAmount);

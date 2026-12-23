@@ -4,12 +4,13 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useReadContract } from "wagmi";
 import { encodeFunctionData, formatUnits, parseUnits } from "viem";
-import { workingCapitalPoolAbi } from "@veriga/shared";
+import { workingCapitalPoolAbi, trustScoreOracleAbi, erc20Abi, QUSDC_ADDRESS, firstAdvanceGaps } from "@veriga/shared";
+import { RepayNow } from "@/components/app/RepayNow";
 import { useShop, ShopGate } from "@/components/app/useShop";
 import { ADDR } from "@/lib/config";
 import { fetchMerchantAdvances } from "@/lib/api";
 import { formatUSD, timeAgo } from "@/lib/money";
-import { Card, Button, Badge, Progress, TxLink, ErrorText, Stat } from "@/components/ui";
+import { Card, Button, ButtonLink, Badge, Progress, TxLink, ErrorText, Stat } from "@/components/ui";
 import { Money } from "@/components/site/mocks";
 
 const usd = (v?: bigint) => (v === undefined ? 0 : Number(formatUnits(v, 6)));
@@ -33,6 +34,8 @@ function Capital() {
   const step = useReadContract({ address: ADDR.pool, abi: workingCapitalPoolAbi, functionName: "ladderStep", args, query: q });
   const vol = useReadContract({ address: ADDR.pool, abi: workingCapitalPoolAbi, functionName: "eligibleVolume", args, query: q });
   const params = useReadContract({ address: ADDR.pool, abi: workingCapitalPoolAbi, functionName: "params", query: { enabled: Boolean(ADDR.pool) } });
+  const score = useReadContract({ address: ADDR.oracle, abi: trustScoreOracleAbi, functionName: "getScore", args, query: { enabled: Boolean(id.address && ADDR.oracle), refetchInterval: 60_000 } });
+  const idle = useReadContract({ address: QUSDC_ADDRESS, abi: erc20Abi, functionName: "balanceOf", args: ADDR.pool ? [ADDR.pool] : undefined, query: { enabled: Boolean(ADDR.pool), refetchInterval: 30_000 } });
   const history = useQuery({ queryKey: ["advances", id.address], queryFn: () => fetchMerchantAdvances(id.address!), enabled: Boolean(id.address), refetchInterval: 60_000 });
 
   const [amount, setAmount] = useState("");
@@ -51,6 +54,16 @@ function Capital() {
   const minPayers = Number(p?.[7] ?? 5n);
   const ladder = Number(step.data ?? 0n);
   const maxSteps = Number(p?.[6] ?? 5n);
+  const gaps = firstAdvanceGaps({
+    score: (score.data as bigint | undefined) ?? 0n,
+    minScore: p?.[0] ?? 400n,
+    payers,
+    minPayers: p?.[7] ?? 5n,
+    volume,
+    advanceBps: p?.[1] ?? 2000n,
+    creditLimit: (limit.data as bigint | undefined) ?? p?.[5] ?? 100_000_000n,
+    poolIdle: (idle.data as bigint | undefined) ?? 0n,
+  });
 
   const units = useMemo(() => {
     try {
@@ -120,6 +133,16 @@ function Capital() {
                 <div className="font-semibold">{new Date(Number(a[6]) * 1000).toLocaleDateString()}</div>
               </div>
             </div>
+            <RepayNow
+              outstanding={outstanding}
+              onDone={() => {
+                adv.refetch();
+                max.refetch();
+                limit.refetch();
+                step.refetch();
+                history.refetch();
+              }}
+            />
           </Card>
         ) : (
           <Card>
@@ -153,12 +176,41 @@ function Capital() {
               </>
             ) : (
               <div className="mt-4 space-y-3 text-sm">
-                <p className="text-ink-500">An offer appears here once all of these are true:</p>
-                <Req ok={payers >= BigInt(minPayers)} label={`${payers} of ${minPayers} distinct paying customers this month`} />
-                <Req ok={volume > 0n} label={`Sales paid in crypto this month (${formatUSD(usd(volume))})`} />
-                <Req ok={false} label={`Trust score of ${p ? String(p[0]) : "400"} or more`} />
+                <p className="text-ink-500">
+                  Your first advance is up to <b className="text-ink-900">{formatUSD(usd((limit.data as bigint | undefined) ?? p?.[5]))}</b>. Here is what&apos;s left before it unlocks:
+                </p>
+                <Req
+                  ok={gaps.scoreOk}
+                  label={
+                    gaps.scoreOk
+                      ? `Trust score ${String(score.data ?? 0n)}, enough to borrow`
+                      : `Trust score ${String(score.data ?? 0n)} of ${p ? String(p[0]) : "400"} needed. Keep recording sales.`
+                  }
+                />
+                <Req
+                  ok={gaps.payersLeft === 0n}
+                  label={
+                    gaps.payersLeft === 0n
+                      ? `${payers} different customers paid you in crypto this month`
+                      : `${gaps.payersLeft === 1n ? "1 more customer" : `${gaps.payersLeft} more customers`} paying in crypto this month (${payers} of ${minPayers})`
+                  }
+                />
+                <Req
+                  ok={gaps.volumeLeft === 0n}
+                  label={
+                    gaps.volumeLeft === 0n
+                      ? `${formatUSD(usd(volume))} of crypto sales this month`
+                      : `${formatUSD(usd(gaps.volumeLeft))} more in crypto sales this month (${formatUSD(usd(volume))} of ${formatUSD(usd(gaps.volumeNeeded))})`
+                  }
+                />
+                <Req ok={gaps.poolOk} label={gaps.poolOk ? `The lending pool has ${formatUSD(usd(idle.data as bigint | undefined))} ready to lend` : "The lending pool is empty right now"} />
+                {(gaps.payersLeft > 0n || gaps.volumeLeft > 0n) && (
+                  <ButtonLink href="/sell?mode=crypto" className="mt-1">
+                    Take a crypto payment
+                  </ButtonLink>
+                )}
                 <p className="rounded-xl bg-violet-50 p-3 text-violet-900 ring-1 ring-violet-100">
-                  Cash sales raise your score but not your limit. That&apos;s what keeps fake customers from buying a bigger loan.
+                  Only sales paid in crypto count here, because that money moves on QIE and repays the advance by itself: {repayBps / 100}% of each crypto sale goes back to the pool until it&apos;s cleared. Cash sales raise your trust score but not your limit. That&apos;s what keeps fake customers from buying a bigger loan.
                 </p>
               </div>
             )}
