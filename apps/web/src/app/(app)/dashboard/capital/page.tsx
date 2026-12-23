@@ -35,6 +35,12 @@ function Capital() {
   const vol = useReadContract({ address: ADDR.pool, abi: workingCapitalPoolAbi, functionName: "eligibleVolume", args, query: q });
   const params = useReadContract({ address: ADDR.pool, abi: workingCapitalPoolAbi, functionName: "params", query: { enabled: Boolean(ADDR.pool) } });
   const score = useReadContract({ address: ADDR.oracle, abi: trustScoreOracleAbi, functionName: "getScore", args, query: { enabled: Boolean(id.address && ADDR.oracle), refetchInterval: 60_000 } });
+  // New crypto sales only add to the current 30-day window, so the gaps are
+  // counted there (eligibleVolume may still be showing last window's numbers).
+  const epoch = useReadContract({ address: ADDR.pool, abi: workingCapitalPoolAbi, functionName: "currentEpoch", query: { enabled: Boolean(ADDR.pool), refetchInterval: 600_000 } });
+  const epochArgs = id.address && epoch.data !== undefined ? ([id.address, epoch.data as bigint] as const) : undefined;
+  const curVol = useReadContract({ address: ADDR.pool, abi: workingCapitalPoolAbi, functionName: "settledVolume", args: epochArgs, query: { ...q, enabled: Boolean(enabled && epochArgs) } });
+  const curPayers = useReadContract({ address: ADDR.pool, abi: workingCapitalPoolAbi, functionName: "distinctPayers", args: epochArgs, query: { ...q, enabled: Boolean(enabled && epochArgs) } });
   const idle = useReadContract({ address: QUSDC_ADDRESS, abi: erc20Abi, functionName: "balanceOf", args: ADDR.pool ? [ADDR.pool] : undefined, query: { enabled: Boolean(ADDR.pool), refetchInterval: 30_000 } });
   const history = useQuery({ queryKey: ["advances", id.address], queryFn: () => fetchMerchantAdvances(id.address!), enabled: Boolean(id.address), refetchInterval: 60_000 });
 
@@ -57,13 +63,16 @@ function Capital() {
   const gaps = firstAdvanceGaps({
     score: (score.data as bigint | undefined) ?? 0n,
     minScore: p?.[0] ?? 400n,
-    payers,
+    payers: (curPayers.data as bigint | undefined) ?? 0n,
     minPayers: p?.[7] ?? 5n,
-    volume,
+    volume: (curVol.data as bigint | undefined) ?? 0n,
     advanceBps: p?.[1] ?? 2000n,
     creditLimit: (limit.data as bigint | undefined) ?? p?.[5] ?? 100_000_000n,
     poolIdle: (idle.data as bigint | undefined) ?? 0n,
   });
+  const nowPayers = (curPayers.data as bigint | undefined) ?? 0n;
+  const nowVolume = (curVol.data as bigint | undefined) ?? 0n;
+  const windowEnds = epoch.data !== undefined ? new Date(Number(((epoch.data as bigint) + 1n) * 2_592_000n) * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : null;
 
   const units = useMemo(() => {
     try {
@@ -191,18 +200,19 @@ function Capital() {
                   ok={gaps.payersLeft === 0n}
                   label={
                     gaps.payersLeft === 0n
-                      ? `${payers} different customers paid you in crypto this month`
-                      : `${gaps.payersLeft === 1n ? "1 more customer" : `${gaps.payersLeft} more customers`} paying in crypto this month (${payers} of ${minPayers})`
+                      ? `${nowPayers} different customers paid you in crypto this window`
+                      : `${gaps.payersLeft === 1n ? "1 more customer" : `${gaps.payersLeft} different customers`} paying you in crypto (${nowPayers} of ${minPayers} so far)`
                   }
                 />
                 <Req
                   ok={gaps.volumeLeft === 0n}
                   label={
                     gaps.volumeLeft === 0n
-                      ? `${formatUSD(usd(volume))} of crypto sales this month`
-                      : `${formatUSD(usd(gaps.volumeLeft))} more in crypto sales this month (${formatUSD(usd(volume))} of ${formatUSD(usd(gaps.volumeNeeded))})`
+                      ? `${formatUSD(usd(nowVolume))} of crypto sales this window`
+                      : `${formatUSD(usd(gaps.volumeLeft))} more in crypto sales (${formatUSD(usd(nowVolume))} of ${formatUSD(usd(gaps.volumeNeeded))} so far)`
                   }
                 />
+                {windowEnds && <p className="text-xs text-ink-500">The pool counts crypto sales in 30-day windows. This one closes on {windowEnds}, then the count starts again.</p>}
                 <Req ok={gaps.poolOk} label={gaps.poolOk ? `The lending pool has ${formatUSD(usd(idle.data as bigint | undefined))} ready to lend` : "The lending pool is empty right now"} />
                 {(gaps.payersLeft > 0n || gaps.volumeLeft > 0n) && (
                   <ButtonLink href="/sell?mode=crypto" className="mt-1">
