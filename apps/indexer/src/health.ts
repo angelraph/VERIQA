@@ -32,7 +32,9 @@ export interface HealthReport {
 }
 
 /// Blocks behind the chain head before sync counts as slow, then as stalled.
-export const SYNC_WARN_BLOCKS = 200;
+// QIE makes about 16 blocks a minute and the background sync runs every 30
+// minutes, so up to about 500 behind is normal when nobody is using the app.
+export const SYNC_WARN_BLOCKS = 750;
 export const SYNC_DOWN_BLOCKS = 2_000;
 export const DEFAULT_LOW_BALANCE_QIE = "0.05";
 

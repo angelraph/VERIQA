@@ -48,7 +48,8 @@ const catchUp: express.RequestHandler = (_req, _res, next) => {
 };
 app.use(["/api/merchants", "/api/customers", "/api/traction", "/api/receipts", "/api/credit", "/api/growth"], catchUp);
 
-// Keep-warm job from Vercel Cron, every few minutes: fully catches up on the
+// Sync job from Vercel Cron, every 30 minutes (often enough to stay close to the
+// chain, rare enough to let the database sleep in between): fully catches up on the
 // chain before responding. A real page request's own catch-up (see
 // syncIfStale) is capped short so visitors never wait on it; relying on that
 // capped call to finish "in the background" after the response is sent isn't
