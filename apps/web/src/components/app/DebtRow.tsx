@@ -3,11 +3,10 @@
 import { useRef, useState } from "react";
 import type { DebtRecord } from "@/lib/api";
 import { randomId } from "@/lib/appActions";
+import { dueDate, isLate } from "@/lib/debtText";
 import { formatTyped, timeAgo } from "@/lib/money";
 import { Badge, Button, ErrorText } from "@/components/ui";
-
-export const isLate = (d: DebtRecord) => Boolean(d.dueAt && new Date(d.dueAt).getTime() < Date.now());
-export const dueDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+import { WhatsAppIcon } from "@/components/WhatsAppIcon";
 
 /// One open debt, either way: what is left, who confirmed it, and what the shop
 /// can do about it. Money a customer brings counts at once. Money the shop
@@ -18,12 +17,14 @@ export function DebtRow({
   onTakeBack,
   onCancel,
   onResend,
+  onRemind,
 }: {
   d: DebtRecord;
   onPay: (payId: string, amount: number) => Promise<void>;
   onTakeBack: (payId: string) => Promise<void>;
   onCancel: () => Promise<void>;
   onResend: () => void;
+  onRemind: () => void;
 }) {
   const [open, setOpen] = useState<"pay" | "cancel" | null>(null);
   const [amount, setAmount] = useState("");
@@ -111,6 +112,11 @@ export function DebtRow({
           <Button variant="secondary" onClick={() => toggle("pay")}>
             {supplier ? "I paid them" : "They paid"}
           </Button>
+        )}
+        {!supplier && !d.disputedAt && !d.cancelAskedBy && (
+          <button className="flex items-center gap-1.5 py-2 font-medium text-[#128C4A] underline" onClick={onRemind}>
+            <WhatsAppIcon className="h-4 w-4" /> Remind
+          </button>
         )}
         {(!d.confirmedAt || d.waiting > 0) && (
           <button className="py-2 text-violet-700 underline" onClick={onResend}>

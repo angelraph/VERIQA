@@ -376,6 +376,14 @@ describe("growth endpoints", () => {
       expect(last.body.debt.settledAt).toBeTruthy();
     });
 
+    it("gives the full book in pages", async () => {
+      const page = async (n: number) => (await request(app).post("/api/growth/debts/list").send(await signed(shopKey, "debt.list", { all: true, page: n }))).body;
+      const first = await page(0);
+      expect(first.debts.length).toBeGreaterThan(0);
+      expect(first.more).toBe(false);
+      expect((await page(1)).debts).toEqual([]);
+    });
+
     it("shows a phone only the records it confirmed, from every shop", async () => {
       const mine = async (key: `0x${string}`) => request(app).post("/api/growth/debts/mine").send(await signed(key, "mine.list", {}));
       const seen = (await mine(supplierKey)).body.debts as { debt: { id: string; customerLabel?: string }; shop: string }[];

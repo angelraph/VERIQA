@@ -20,7 +20,8 @@ export default function PrivacyPage() {
         <p>This is public on purpose. It&apos;s what lets a lender trust your record without trusting us.</p>
         <h2>What we never collect</h2>
         <ul>
-          <li>Customer names, phone numbers, emails or ID documents</li>
+          <li>Phone numbers, emails or ID documents</li>
+          <li>The name of a customer who confirms a sale</li>
           <li>Your phone key or wallet private key, which never leaves your device</li>
           <li>Card or bank details</li>
         </ul>
@@ -29,6 +30,13 @@ export default function PrivacyPage() {
           The indexer reads public blockchain data. The relayer sees the signed requests it submits for you, plus standard request logs (IP
           address and time) that we keep only to stop abuse and that we delete regularly. The sale details in a QR link travel in the URL
           fragment, which browsers don&apos;t send to servers.
+        </p>
+        <h2>The debt book</h2>
+        <p>
+          If a shop uses the debt book, our server keeps what the shop types: the name it gives a customer or supplier, the amount, what it was for, the due date and the
+          payments. None of this goes on the blockchain. Only the shop can open its book. The person on the other side sees the shop&apos;s name, the amount, the note, the
+          dates and the payments, but not the name the shop typed for them. Anyone who has the private link to a debt can open that one debt, so shops should send it only
+          to the person it is about.
         </p>
         <h2>Error reports and action history</h2>
         <p>

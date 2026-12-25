@@ -16,6 +16,7 @@ const bad = (res: Response, status: number, error: string) => res.status(status)
 const MAX_UNITS = { customer: 5_000n * 1_000_000n, supplier: 50_000n * 1_000_000n };
 const ID = /^[0-9a-f]{32}$/;
 const DAY = 86_400_000;
+const PAGE = 1000;
 const CHANGED = "this debt just changed, check it and try again";
 const withPayments = { payments: { orderBy: { createdAt: "asc" as const } } };
 
@@ -77,9 +78,11 @@ debtsRouter.post("/", async (req, res) => {
 debtsRouter.post("/list", async (req, res) => {
   const v = await verifyAction(req.body, "debt.list");
   if (!v.ok) return bad(res, 401, v.reason);
-  const all = (v.payload as { all?: unknown } | null)?.all === true;
-  const debts = await db.debt.findMany({ where: { merchantWallet: v.signer, ...(all ? {} : { direction: "customer" }) }, include: withPayments, orderBy: { createdAt: "desc" }, take: 1000 });
-  res.json({ debts: debts.map(debtView) });
+  const p = v.payload as { all?: unknown; page?: unknown } | null;
+  const all = p?.all === true;
+  const page = Number.isInteger(p?.page) && Number(p?.page) > 0 ? Math.min(Number(p?.page), 1000) : 0;
+  const debts = await db.debt.findMany({ where: { merchantWallet: v.signer, ...(all ? {} : { direction: "customer" }) }, include: withPayments, orderBy: [{ createdAt: "desc" }, { id: "asc" }], skip: page * PAGE, take: PAGE });
+  res.json({ debts: debts.map(debtView), more: debts.length === PAGE });
 });
 
 /// Every record this phone confirmed, at any shop, as the customer or the

@@ -9,11 +9,11 @@ import { postAction } from "@/lib/appActions";
 import { getDeviceAccount } from "@/lib/deviceKey";
 import { useIdentity } from "@/lib/identity";
 import { useMerchant } from "@/lib/useMerchant";
+import { dueDate } from "@/lib/debtText";
 import { formatTyped, useMoney } from "@/lib/money";
 import { joinLink, storedReferrer } from "@/lib/share";
 import { useLang } from "@/lib/i18n";
 import { Badge, Card, Empty, ErrorText } from "@/components/ui";
-import { dueDate } from "@/components/app/DebtRow";
 import { PaymentAsk } from "@/components/app/PaymentAsk";
 
 type Mine = { debt: DebtRecord; shop: string };

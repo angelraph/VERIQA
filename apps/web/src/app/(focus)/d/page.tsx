@@ -6,11 +6,11 @@ import { useQuery } from "@tanstack/react-query";
 import { fetchDebt } from "@/lib/api";
 import { postAction, randomId } from "@/lib/appActions";
 import { getOrCreateDeviceAccount } from "@/lib/deviceKey";
+import { dueDate } from "@/lib/debtText";
 import { formatTyped } from "@/lib/money";
 import { joinLink, rememberReferrer } from "@/lib/share";
 import { useLang } from "@/lib/i18n";
 import { Button, Card, ErrorText, Spinner } from "@/components/ui";
-import { dueDate } from "@/components/app/DebtRow";
 import { PaymentAsk } from "@/components/app/PaymentAsk";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
 

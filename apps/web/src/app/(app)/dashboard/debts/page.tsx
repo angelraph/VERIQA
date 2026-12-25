@@ -4,13 +4,14 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { QRCodeSVG } from "qrcode.react";
 import { useShop, ShopGate } from "@/components/app/useShop";
-import { postAction, randomId, signAction } from "@/lib/appActions";
-import { API_BASE } from "@/lib/config";
+import { postAction, randomId } from "@/lib/appActions";
+import { debtsCsv, isLate, reminderText, saveFile } from "@/lib/debtText";
+import { useLang } from "@/lib/i18n";
 import type { DebtRecord } from "@/lib/api";
 import { useMoney, useFx, useCurrency, formatTyped, timeAgo } from "@/lib/money";
-import { shareText, siteOrigin } from "@/lib/share";
+import { openWhatsApp, shareText, siteOrigin } from "@/lib/share";
 import { Card, Button, ErrorText } from "@/components/ui";
-import { DebtRow, isLate } from "@/components/app/DebtRow";
+import { DebtRow } from "@/components/app/DebtRow";
 import { WhatsAppButton } from "@/components/WhatsAppIcon";
 
 export default function DebtsPage() {
@@ -25,21 +26,18 @@ const debtLink = (id: string) => `${siteOrigin()}/d#${id}`;
 
 function Debts() {
   const { id, m } = useShop();
+  const { t } = useLang();
   const money = useMoney();
   const fx = useFx();
   const [currency] = useCurrency();
   // What is owed never changes: it stays in the currency it was written in.
   const fmt = (d: DebtRecord) => formatTyped({ currency: d.currency, amount: d.total });
 
+  const getPage = (page: number) => postAction<{ debts: DebtRecord[]; more: boolean }>("/growth/debts/list", id, "debt.list", { all: true, page });
   const list = useQuery({
     queryKey: ["debts", id.address],
     enabled: Boolean(id.address),
-    queryFn: async () => {
-      const body = await signAction(id, "debt.list", { all: true });
-      const res = await fetch(`${API_BASE}/growth/debts/list`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Couldn't load your debt book.");
-      return ((await res.json()) as { debts: DebtRecord[] }).debts;
-    },
+    queryFn: () => getPage(0).then((r) => r.debts),
     refetchInterval: 30_000,
   });
 
@@ -82,6 +80,24 @@ function Debts() {
       setDue("");
       setPaidNow("");
       list.refetch();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function download() {
+    setError(null);
+    setBusy("download");
+    try {
+      const all: DebtRecord[] = [];
+      for (let page = 0, more = true; more; page++) {
+        const r = await getPage(page);
+        all.push(...r.debts);
+        more = r.more;
+      }
+      saveFile(`veriga-debt-book-${new Date().toLocaleDateString("en-CA")}.csv`, debtsCsv(all));
     } catch (e) {
       setError(e);
     } finally {
@@ -220,6 +236,7 @@ function Debts() {
                 onTakeBack={(payId) => act(d, "refuse", { payId })}
                 onCancel={() => act(d, "cancel")}
                 onResend={() => shareText(askFor(d), debtLink(d.id))}
+                onRemind={() => openWhatsApp(reminderText(d, m.profile.name, debtLink(d.id), t))}
               />
             ))}
           </ul>
@@ -243,6 +260,14 @@ function Debts() {
             ))}
           </ul>
         </Card>
+      )}
+      {(list.data?.length ?? 0) > 0 && (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button variant="secondary" loading={busy === "download"} onClick={download}>
+            Download my debt book
+          </Button>
+          <span className="text-sm text-ink-500">Both sides, every debt and payment. Opens in Excel or Google Sheets.</span>
+        </div>
       )}
       <p className="text-xs text-ink-400">
         {supplier

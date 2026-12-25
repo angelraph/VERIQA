@@ -11,6 +11,11 @@ export function whatsappUrl(text: string): string {
   return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 
+/// Opens WhatsApp with the message ready. The person picks the chat and sends it.
+export function openWhatsApp(text: string) {
+  window.open(whatsappUrl(text), "_blank", "noopener");
+}
+
 /// Opens the phone's share sheet when there is one, otherwise WhatsApp.
 export async function shareText(text: string, url?: string): Promise<void> {
   const full = url ? `${text} ${url}` : text;
