@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { fetchDebt } from "@/lib/api";
 import { postAction, randomId } from "@/lib/appActions";
@@ -10,6 +11,7 @@ import { joinLink, rememberReferrer } from "@/lib/share";
 import { useLang } from "@/lib/i18n";
 import { Button, Card, ErrorText, Spinner } from "@/components/ui";
 import { dueDate } from "@/components/app/DebtRow";
+import { PaymentAsk } from "@/components/app/PaymentAsk";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
 
 /// The other side of the debt book: a customer agrees they owe the shop, or a
@@ -80,6 +82,7 @@ export default function ConfirmDebtPage() {
     if (attempt.current?.key !== String(n)) attempt.current = { key: String(n), id: randomId() };
     return act("pay", { payId: attempt.current.id, amount: n });
   }
+
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
@@ -125,17 +128,7 @@ export default function ConfirmDebtPage() {
         {supplier && mine && debt.balance > 0 && !debt.cancelledAt && (
           <>
             {waiting.map((p) => (
-              <div key={p.id} className="mt-4 rounded-2xl bg-violet-50 p-4">
-                <div className="font-semibold text-ink-900">{say("s.got", { amount: amount(p.amount) })}</div>
-                <div className="mt-3 grid grid-cols-2 gap-2">
-                  <Button loading={busy} onClick={() => act("received", { payId: p.id })}>
-                    {t("s.gotYes")}
-                  </Button>
-                  <Button variant="secondary" disabled={busy} onClick={() => act("refuse", { payId: p.id })}>
-                    {t("s.gotNo")}
-                  </Button>
-                </div>
-              </div>
+              <PaymentAsk key={p.id} shop={shop} amount={amount(p.amount)} busy={busy} onAnswer={(yes) => act(yes ? "received" : "refuse", { payId: p.id })} />
             ))}
             {waiting.length === 0 && (
               <div className="mt-4 text-left">
@@ -160,6 +153,11 @@ export default function ConfirmDebtPage() {
           </div>
         )}
         <ErrorText error={error} />
+        {mine && (
+          <Link href="/me/owed" className="mt-5 block text-sm font-medium text-violet-700 underline">
+            {t("o.seeAll")}
+          </Link>
+        )}
       </Card>
       <Card className="bg-gradient-to-br from-violet-50 to-white">
         <div className="font-bold">{t("c.ownShop")}</div>

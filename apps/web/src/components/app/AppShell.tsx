@@ -36,6 +36,7 @@ const NAV = [
   { href: "/dashboard/capital", label: "nav.capital", icon: "capital" },
   { href: "/dashboard/statements", label: "nav.statements", icon: "statements" },
   { href: "/me/receipts", label: "nav.receipts", icon: "receipts" },
+  { href: "/me/owed", label: "nav.owed", icon: "debts" },
   { href: "/poster", label: "nav.poster", icon: "poster" },
   { href: "/dashboard/pool", label: "nav.pool", icon: "capital" },
   { href: "/dashboard/settings", label: "nav.settings", icon: "settings" },
@@ -45,7 +46,7 @@ const MOBILE = ["/dashboard", "/dashboard/today", "/sell", "/dashboard/debts", "
 
 /// Pages that list sales. Capital and the pool stay in dollars, because advances
 /// are paid out and repaid in dollars.
-const SHOWS_SALES = ["/dashboard", "/dashboard/today", "/dashboard/sales", "/dashboard/customers", "/dashboard/debts", "/dashboard/statements", "/me/receipts"];
+const SHOWS_SALES = ["/dashboard", "/dashboard/today", "/dashboard/sales", "/dashboard/customers", "/dashboard/debts", "/dashboard/statements", "/me/receipts", "/me/owed"];
 
 /// A cashier's phone only ever gets Sell and Today: it holds the shop's key,
 /// but has no business touching settings, statements or the lending side.
@@ -161,7 +162,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
         <main className="mx-auto max-w-6xl px-4 pb-28 pt-6 sm:px-6 lg:pb-12">
-          {SHOWS_SALES.includes(path) && (m.registered || path === "/me/receipts") && <CurrencySwitch className="mb-5" />}
+          {SHOWS_SALES.includes(path) && (m.registered || path.startsWith("/me/")) && <CurrencySwitch className="mb-5" />}
           {children}
         </main>
       </div>

@@ -376,6 +376,17 @@ describe("growth endpoints", () => {
       expect(last.body.debt.settledAt).toBeTruthy();
     });
 
+    it("shows a phone only the records it confirmed, from every shop", async () => {
+      const mine = async (key: `0x${string}`) => request(app).post("/api/growth/debts/mine").send(await signed(key, "mine.list", {}));
+      const seen = (await mine(supplierKey)).body.debts as { debt: { id: string; customerLabel?: string }; shop: string }[];
+      const one = seen.find((x) => x.debt.id === "51".repeat(16));
+      expect(one?.shop).toBe("Ada Fabrics");
+      expect(one?.debt.customerLabel).toBeUndefined();
+      expect((await mine(shopKey)).body.debts).toEqual([]);
+      const forged = { ...(await signed(shopKey, "mine.list", {})), signer: (await signed(supplierKey, "mine.list", {})).signer };
+      expect((await request(app).post("/api/growth/debts/mine").send(forged)).status).toBe(401);
+    });
+
     it("lets a supplier say no to a payment or a record", async () => {
       const id = "61".repeat(16);
       await make(id, { paidNow: 40 });

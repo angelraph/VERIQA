@@ -82,6 +82,17 @@ debtsRouter.post("/list", async (req, res) => {
   res.json({ debts: debts.map(debtView) });
 });
 
+/// Every record this phone confirmed, at any shop, as the customer or the
+/// supplier. The shop's own name for them is left out.
+debtsRouter.post("/mine", async (req, res) => {
+  const v = await verifyAction(req.body, "mine.list");
+  if (!v.ok) return bad(res, 401, v.reason);
+  const debts = await db.debt.findMany({ where: { customerWallet: v.signer }, include: withPayments, orderBy: { createdAt: "desc" }, take: 500 });
+  const shops = await db.merchant.findMany({ where: { wallet: { in: [...new Set(debts.map((d) => d.merchantWallet))] } }, select: { wallet: true, profileURI: true, qieName: true } });
+  const names = new Map(shops.map((m) => [m.wallet, m.qieName ?? decodeProfileURI(m.profileURI).name]));
+  res.json({ debts: debts.map((d) => ({ debt: { ...debtView(d), customerLabel: undefined }, shop: names.get(d.merchantWallet) ?? "Shop" })) });
+});
+
 /// What the other side sees from the shop's link: enough to confirm, nothing else.
 debtsRouter.get("/:id", async (req, res) => {
   if (!ID.test(req.params.id)) return bad(res, 400, "bad id");
