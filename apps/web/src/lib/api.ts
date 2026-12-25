@@ -322,6 +322,15 @@ export interface DebtRecord {
   createdAt: string;
   confirmedAt: string | null;
   settledAt: string | null;
+  /// Total, paid and left, in the currency the debt was written in.
+  currency: string;
+  total: number;
+  paid: number;
+  balance: number;
+  balanceUSD: number;
+  payments: { id: string; amount: number; at: string; confirmedAt: string | null }[];
+  cancelAskedBy: "shop" | "customer" | null;
+  cancelledAt: string | null;
 }
 export const fetchDebt = (id: string) => getJson<{ debt: DebtRecord; shop: string }>(`/growth/debts/${encodeURIComponent(id)}`);
 export const fetchPushKey = () => getJson<{ enabled: boolean; publicKey: string | null }>("/growth/push/key");

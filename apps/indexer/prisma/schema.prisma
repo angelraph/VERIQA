@@ -133,15 +133,35 @@ model Debt {
   /// What the shop typed, in the currency it typed. This is what is owed.
   localCurrency   String?
   localAmount     Float?
+  /// Paid so far, in the same currency. Only changes together with a DebtPayment.
+  paid            Float     @default(0)
   note            String    @default("")
   merchantSig     String
   customerSig     String?
   createdAt       DateTime  @default(now())
   confirmedAt     DateTime?
   settledAt       DateTime?
+  /// Once both sides have confirmed a debt, both must agree to cancel it.
+  cancelAskedBy   String?
+  cancelledAt     DateTime?
+  payments        DebtPayment[]
 
   @@index([merchantWallet, settledAt])
   @@index([customerWallet])
+}
+
+/// One payment towards a debt, in the debt's own currency. The person who
+/// received the money is the one who confirms it.
+model DebtPayment {
+  id          String    @id
+  debt        Debt      @relation(fields: [debtId], references: [id])
+  debtId      String
+  amount      Float
+  recordedBy  String
+  confirmedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([debtId])
 }
 
 /// Web push subscriptions for sale alerts on the shop owner's phones.

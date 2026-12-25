@@ -9,7 +9,8 @@ import { API_BASE } from "@/lib/config";
 import type { DebtRecord } from "@/lib/api";
 import { useMoney, useFx, useCurrency, formatTyped, timeAgo } from "@/lib/money";
 import { shareText, siteOrigin } from "@/lib/share";
-import { Card, Button, ErrorText, Badge } from "@/components/ui";
+import { Card, Button, ErrorText } from "@/components/ui";
+import { DebtRow } from "@/components/app/DebtRow";
 import { WhatsAppButton } from "@/components/WhatsAppIcon";
 
 export default function DebtsPage() {
@@ -28,7 +29,7 @@ function Debts() {
   const fx = useFx();
   const [currency] = useCurrency();
   // What is owed never changes: it stays in the currency it was written in.
-  const fmt = (d: DebtRecord) => (d.local ? formatTyped(d.local) : money.show(d.amountUSD));
+  const fmt = (d: DebtRecord) => formatTyped({ currency: d.currency, amount: d.total });
 
   const list = useQuery({
     queryKey: ["debts", id.address],
@@ -78,28 +79,24 @@ function Debts() {
     }
   }
 
-  async function settle(d: DebtRecord) {
-    setError(null);
-    setBusy(d.id);
+  const act = async (d: DebtRecord, what: "pay" | "cancel", extra: object = {}) => {
     try {
-      await postAction(`/growth/debts/${d.id}/settle`, id, "debt.settle", { id: d.id });
-      list.refetch();
-    } catch (e) {
-      setError(e);
+      await postAction(`/growth/debts/${d.id}/${what}`, id, `debt.${what}`, { id: d.id, ...extra });
     } finally {
-      setBusy(null);
+      // Even after an error: it may have been saved and only the answer lost.
+      await list.refetch();
     }
-  }
+  };
 
-  const open = (list.data ?? []).filter((d) => !d.settledAt);
-  const paid = (list.data ?? []).filter((d) => d.settledAt);
-  const owed = open.reduce((s, d) => s + money.of(d), 0);
+  const open = (list.data ?? []).filter((d) => !d.settledAt && !d.cancelledAt);
+  const closed = (list.data ?? []).filter((d) => d.settledAt || d.cancelledAt);
+  const owed = open.reduce((s, d) => s + money.of({ amountUSD: d.balanceUSD, local: d.local && { currency: d.currency, amount: d.balance } }), 0);
 
   return (
     <div className="max-w-3xl space-y-5">
       <div>
         <h1 className="text-2xl font-bold sm:text-3xl">Debt book</h1>
-        <p className="mt-1 text-ink-500">Who took goods and will pay later. The customer can confirm it on their own phone, so nobody argues about it afterwards.</p>
+        <p className="mt-1 text-ink-500">Who took goods and will pay later. The customer can confirm it on their own phone, so nobody argues about it afterwards. They can pay in parts.</p>
       </div>
 
       <Card className="bg-brand-soft">
@@ -160,45 +157,30 @@ function Debts() {
         ) : (
           <ul className="divide-y divide-ink-100 border-t border-ink-100">
             {open.map((d) => (
-              <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 sm:px-6">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 font-medium">
-                    {d.customerLabel || "Customer"} {d.confirmedAt ? <Badge tone="mint">Confirmed by customer</Badge> : <Badge>Not confirmed</Badge>}
-                  </div>
-                  <div className="text-xs text-ink-500">
-                    {d.note ? `${d.note}, ` : ""}
-                    {timeAgo(d.createdAt)}
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold tabular-nums">{fmt(d)}</span>
-                  {!d.confirmedAt && (
-                    <button className="text-xs text-violet-700 underline" onClick={() => shareText(`Please confirm you owe ${fmt(d)} at ${m.profile.name}:`, debtLink(d.id))}>
-                      Resend
-                    </button>
-                  )}
-                  <Button variant="secondary" loading={busy === d.id} onClick={() => settle(d)}>
-                    Paid
-                  </Button>
-                </div>
-              </li>
+              <DebtRow
+                key={d.id}
+                d={d}
+                onPay={(payId, amount) => act(d, "pay", { payId, amount })}
+                onCancel={() => act(d, "cancel")}
+                onResend={() => shareText(`Please confirm you owe ${formatTyped({ currency: d.currency, amount: d.balance })} at ${m.profile.name}:`, debtLink(d.id))}
+              />
             ))}
           </ul>
         )}
       </Card>
 
-      {paid.length > 0 && (
+      {closed.length > 0 && (
         <Card className="!p-0">
-          <h2 className="p-5 font-semibold sm:p-6">Paid back</h2>
+          <h2 className="p-5 font-semibold sm:p-6">Finished</h2>
           <ul className="divide-y divide-ink-100 border-t border-ink-100 text-sm">
-            {paid.slice(0, 30).map((d) => (
+            {closed.slice(0, 30).map((d) => (
               <li key={d.id} className="flex items-center justify-between px-5 py-2.5 text-ink-500 sm:px-6">
                 <span>
                   {d.customerLabel || "Customer"}
                   {d.note ? `, ${d.note}` : ""}
                 </span>
                 <span className="tabular-nums">
-                  {fmt(d)}, {timeAgo(d.settledAt!)}
+                  {fmt(d)}, {d.cancelledAt ? "cancelled" : "paid"} {timeAgo((d.cancelledAt ?? d.settledAt)!)}
                 </span>
               </li>
             ))}

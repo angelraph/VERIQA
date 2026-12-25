@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { fetchDebt } from "@/lib/api";
 import { postAction } from "@/lib/appActions";
 import { getOrCreateDeviceAccount } from "@/lib/deviceKey";
-import { formatTyped, formatUSD } from "@/lib/money";
+import { formatTyped } from "@/lib/money";
 import { joinLink, rememberReferrer } from "@/lib/share";
 import { useLang } from "@/lib/i18n";
 import { Button, Card, ErrorText, Spinner } from "@/components/ui";
@@ -29,12 +29,12 @@ export default function ConfirmDebtPage() {
     if (q.data) rememberReferrer(q.data.debt.merchant);
   }, [q.data]);
 
-  async function confirm() {
+  async function act(what: "confirm" | "cancel") {
     setBusy(true);
     setError(null);
     try {
       const acct = getOrCreateDeviceAccount();
-      await postAction(`/growth/debts/${debtId}/confirm`, acct, "debt.confirm", { id: debtId });
+      await postAction(`/growth/debts/${debtId}/${what}`, acct, `debt.${what}`, { id: debtId });
       await q.refetch();
     } catch (e) {
       setError(e);
@@ -60,6 +60,8 @@ export default function ConfirmDebtPage() {
   }
 
   const { debt, shop } = q.data;
+  const amount = (n: number) => formatTyped({ currency: debt.currency, amount: n });
+  const partPaid = debt.paid > 0 && debt.balance > 0;
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
@@ -67,9 +69,16 @@ export default function ConfirmDebtPage() {
       </div>
       <Card className="text-center">
         <div className="text-sm text-ink-500">{shop}</div>
-        <div className="mt-4 font-display text-5xl font-extrabold tabular-nums">{debt.local ? formatTyped(debt.local) : formatUSD(debt.amountUSD)}</div>
+        <div className="mt-4 font-display text-5xl font-extrabold tabular-nums">{amount(partPaid ? debt.balance : debt.total)}</div>
+        {partPaid && (
+          <div className="mt-2 text-sm text-ink-500">
+            {t("d.left")} · {t("d.paidSoFar")}: {amount(debt.paid)} / {amount(debt.total)}
+          </div>
+        )}
         {debt.note && <div className="mt-2 text-ink-600">{debt.note}</div>}
-        {debt.settledAt ? (
+        {debt.cancelledAt ? (
+          <div className="mt-6 rounded-2xl bg-canvas p-4 font-semibold text-ink-600">{t("d.cancelled")}</div>
+        ) : debt.settledAt ? (
           <div className="mt-6 rounded-2xl bg-mint-50 p-4 font-semibold text-mint-700">{t("d.paid")}</div>
         ) : debt.confirmedAt ? (
           <div className="mt-6 rounded-2xl bg-mint-50 p-4 font-semibold text-mint-700">✓ {t("d.done")}</div>
@@ -78,11 +87,20 @@ export default function ConfirmDebtPage() {
             <h1 className="mt-6 text-xl font-bold">{t("d.title")}</h1>
             <p className="mt-1 text-sm text-ink-500">{t("d.body").replace("{shop}", shop)}</p>
             <div className="mt-6 grid gap-2">
-              <Button className="w-full py-4 text-lg" loading={busy} onClick={confirm}>
+              <Button className="w-full py-4 text-lg" loading={busy} onClick={() => act("confirm")}>
                 {t("d.yes")}
               </Button>
             </div>
           </>
+        )}
+        {/* Only the phone that confirmed the debt can agree to cancel it. */}
+        {debt.cancelAskedBy === "shop" && !debt.settledAt && debt.customerWallet === getOrCreateDeviceAccount().address && (
+          <div className="mt-4 rounded-2xl bg-amber-50 p-4">
+            <div className="font-semibold text-ink-900">{t("d.cancelAsk").replace("{shop}", shop)}</div>
+            <Button variant="secondary" className="mt-3 w-full" loading={busy} onClick={() => act("cancel")}>
+              {t("d.cancelYes")}
+            </Button>
+          </div>
         )}
         <ErrorText error={error} />
       </Card>

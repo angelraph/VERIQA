@@ -286,6 +286,66 @@ describe("growth endpoints", () => {
     expect(owed.typed.USD.amount).toBe(10);
   });
 
+  it("takes a debt in parts, never too much and never twice", async () => {
+    const id = "d1".repeat(16);
+    const act = async (key: `0x${string}`, what: string, payload: object) => request(app).post(`/api/growth/debts/${id}/${what}`).send(await signed(key, `debt.${what}`, { id, ...payload }));
+    const pay = (payId: string, amount: unknown, key = shopKey) => act(key, "pay", { payId: payId.repeat(16), amount });
+    const before = (await request(app).get(`/api/growth/today/${shop}?tz=0`)).body.owed;
+    await request(app).post("/api/growth/debts").send(await signed(shopKey, "debt.create", { id, amount: "10000000", local: { currency: "USD", amount: 10 }, customerLabel: "Bola" }));
+
+    expect((await pay("e1", 4, customerKey)).status).toBe(403); // the customer can't say they paid
+    expect((await pay("e1", 10.01)).status).toBe(400);
+    for (const junk of [0, -1, "4", null, 0.001]) expect((await pay("e1", junk)).status).toBe(400);
+    expect((await pay("e1", 4)).body.debt).toMatchObject({ total: 10, paid: 4, balance: 6, balanceUSD: 6, settledAt: null });
+    expect((await pay("e1", 4)).body.debt).toMatchObject({ paid: 4, balance: 6 }); // the same payment sent again
+
+    const owed = (await request(app).get(`/api/growth/today/${shop}?tz=0`)).body.owed;
+    expect(owed.count).toBe(before.count + 1);
+    expect(owed.amountUSD).toBeCloseTo(before.amountUSD + 6, 2);
+
+    // Two phones take the last $6 at the same moment: only one can win.
+    const both = await Promise.all([pay("e2", 6), pay("e3", 6)]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    const done = (await request(app).get(`/api/growth/debts/${id}`)).body.debt;
+    expect(done).toMatchObject({ paid: 10, balance: 0 });
+    expect(done.settledAt).toBeTruthy();
+    expect(done.payments.map((p: { amount: number }) => p.amount)).toEqual([4, 6]);
+    expect((await pay("e4", 1)).status).toBe(409);
+    expect((await act(shopKey, "cancel", {})).status).toBe(409); // paid debts stay paid
+  });
+
+  it("lets a shop cancel a mistake alone, but needs both sides once confirmed", async () => {
+    const make = async (id: string) => request(app).post("/api/growth/debts").send(await signed(shopKey, "debt.create", { id, amount: "3000000", customerLabel: "Tola" }));
+    const act = async (key: `0x${string}`, id: string, what: string) => request(app).post(`/api/growth/debts/${id}/${what}`).send(await signed(key, `debt.${what}`, { id }));
+    const [mistake, agreed] = ["f1".repeat(16), "f2".repeat(16)];
+    await make(mistake);
+    expect((await act(customerKey, mistake, "cancel")).status).toBe(403); // a stranger until they confirm
+    expect((await act(shopKey, mistake, "cancel")).body.debt).toMatchObject({ balance: 0, cancelAskedBy: null });
+    expect((await act(customerKey, mistake, "confirm")).status).toBe(409);
+    expect((await act(shopKey, mistake, "settle")).status).toBe(409);
+
+    await make(agreed);
+    await act(customerKey, agreed, "confirm");
+    expect((await act(shopKey, agreed, "cancel")).body.debt).toMatchObject({ cancelAskedBy: "shop", cancelledAt: null, balance: 3 });
+    expect((await act(shopKey, agreed, "cancel")).body.debt.cancelledAt).toBeNull(); // asking twice isn't agreement
+    const ended = (await act(customerKey, agreed, "cancel")).body.debt;
+    expect(ended.cancelledAt).toBeTruthy();
+    expect(ended.balance).toBe(0);
+    const list = await request(app).post("/api/growth/debts/list").send(await signed(shopKey, "debt.list", {}));
+    expect(list.body.debts.map((d: { id: string }) => d.id)).toEqual(expect.arrayContaining([mistake, agreed])); // still in the history
+  });
+
+  it("reads debts from before part payments the same way", async () => {
+    const base = { merchantWallet: shop, customerLabel: "Old", merchantSig: "0x", amount: "7164840" };
+    await db.debt.create({ data: { ...base, id: "a7".repeat(16), settledAt: new Date() } });
+    await db.debt.create({ data: { ...base, id: "a8".repeat(16) } });
+    const get = async (id: string) => (await request(app).get(`/api/growth/debts/${id.repeat(16)}`)).body.debt;
+    expect(await get("a7")).toMatchObject({ currency: "USD", total: 7.16, paid: 7.16, balance: 0 });
+    expect(await get("a8")).toMatchObject({ currency: "USD", total: 7.16, paid: 0, balance: 7.16 });
+    const settled = await request(app).post(`/api/growth/debts/${"a8".repeat(16)}/settle`).send(await signed(shopKey, "debt.settle", { id: "a8".repeat(16) }));
+    expect(settled.body.debt).toMatchObject({ balance: 0, paid: 7.16 });
+  });
+
   it("keeps a history of actions without anything private in it", async () => {
     const rows = await db.actionLog.findMany({ where: { ref: "ab".repeat(16) }, orderBy: { id: "asc" } });
     expect(rows.map((r) => [r.action, r.ok])).toEqual([
