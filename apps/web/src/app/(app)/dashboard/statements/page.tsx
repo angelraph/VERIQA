@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useShop, ShopGate } from "@/components/app/useShop";
 import { statementUrl } from "@/lib/api";
-import { formatUSD } from "@/lib/money";
+import { useMoney } from "@/lib/money";
 import { Card } from "@/components/ui";
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -18,6 +18,7 @@ export default function StatementsPage() {
 
 function Statements() {
   const { id, sales } = useShop();
+  const money = useMoney();
   const [from, setFrom] = useState(iso(new Date(Date.now() - 30 * 86_400_000)));
   const [to, setTo] = useState(iso(new Date()));
 
@@ -43,7 +44,7 @@ function Statements() {
     <div className="space-y-5">
       <div>
         <h1 className="text-2xl font-bold sm:text-3xl">Statements</h1>
-        <p className="mt-1 text-ink-500">Bank-style statements for lenders, accountants and tax. Every line links to its QIE transaction.</p>
+        <p className="mt-1 text-ink-500">Bank-style statements for lenders, accountants and tax. Every line links to its QIE transaction. Downloaded files are in dollars.</p>
       </div>
 
       <Card>
@@ -66,9 +67,9 @@ function Statements() {
         </div>
         <div className="mt-6 grid grid-cols-2 gap-3 border-t border-ink-100 pt-5 text-sm sm:grid-cols-4">
           <Sum k="Sales" v={String(inRange.length)} />
-          <Sum k="Paid in crypto" v={formatUSD(settledSum)} />
-          <Sum k="Cash, info only" v={formatUSD(cashSum)} />
-          <Sum k="Closing balance" v={formatUSD(settledSum - repaid)} />
+          <Sum k="Paid in crypto" v={money.show(settledSum)} />
+          <Sum k="Cash, info only" v={money.show(cashSum)} />
+          <Sum k="Closing balance" v={money.show(settledSum - repaid)} />
         </div>
         <p className="mt-4 text-xs text-ink-500">
           In the camt.053 file, settled sales are booked credits, automatic advance repayments are booked debits, and confirmed cash sales are
@@ -86,7 +87,7 @@ function Statements() {
               <div>
                 <div className="font-medium">{mo.label}</div>
                 <div className="text-sm text-ink-500">
-                  {mo.count} {mo.count === 1 ? "sale" : "sales"}, {formatUSD(mo.total)}
+                  {mo.count} {mo.count === 1 ? "sale" : "sales"}, {money.show(mo.total)}
                 </div>
               </div>
               <div className="flex gap-2">

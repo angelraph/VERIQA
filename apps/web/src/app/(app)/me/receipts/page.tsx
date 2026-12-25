@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useIdentity } from "@/lib/identity";
 import { getTestCustomerAccount } from "@/lib/deviceKey";
 import { fetchCustomerReceipts, decodeProfile, type CustomerReceipt } from "@/lib/api";
-import { formatUSD, timeAgo } from "@/lib/money";
+import { useMoney, timeAgo } from "@/lib/money";
 import { Card, Empty, TierBadge, Stat, Badge } from "@/components/ui";
 
 type Row = CustomerReceipt & { test: boolean };
@@ -16,6 +16,7 @@ type Row = CustomerReceipt & { test: boolean };
 /// are listed here too and marked as tests.
 export default function MyReceiptsPage() {
   const id = useIdentity();
+  const money = useMoney();
   const [testAddr, setTestAddr] = useState<string | null>(null);
   useEffect(() => setTestAddr(getTestCustomerAccount()?.address ?? null), []);
 
@@ -45,7 +46,7 @@ export default function MyReceiptsPage() {
         <>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <div className="col-span-2 min-w-0 sm:order-last sm:col-span-1">
-              <Stat label="Total spent" value={<span className="break-all">{formatUSD(list.reduce((a, r) => a + r.amountUSD, 0))}</span>} />
+              <Stat label="Total spent" value={<span className="break-all">{money.show(list.reduce((a, r) => a + r.amountUSD, 0))}</span>} />
             </div>
             <Stat label="Receipts" value={list.length} />
             <Stat label="Shops" value={new Set(list.map((r) => r.merchant)).size} />
@@ -60,7 +61,7 @@ export default function MyReceiptsPage() {
                     <Link href={`/m/${s.qieName ?? s.merchant}`} className="flex items-center justify-between gap-3 py-2.5 hover:text-violet-700">
                       <span className="truncate font-medium">{s.name}</span>
                       <span className="shrink-0 text-ink-500">
-                        {s.visits} visit{s.visits === 1 ? "" : "s"}, {formatUSD(s.spent)}
+                        {s.visits} visit{s.visits === 1 ? "" : "s"}, {money.show(s.spent)}
                       </span>
                     </Link>
                   </li>
@@ -94,7 +95,7 @@ export default function MyReceiptsPage() {
                         </div>
                       </div>
                       <div className="text-right">
-                        <div className="font-semibold tabular-nums">{formatUSD(r.amountUSD)}</div>
+                        <div className="font-semibold tabular-nums">{money.show(r.amountUSD)}</div>
                         <div className="text-xs text-ink-500">#{r.receiptId}</div>
                       </div>
                     </Link>

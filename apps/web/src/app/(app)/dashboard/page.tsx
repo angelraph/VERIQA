@@ -11,7 +11,6 @@ import { useMoney, formatUSD, shorten, timeAgo } from "@/lib/money";
 import type { SaleRecord } from "@/lib/api";
 import { Card, ScoreRing, TierBadge, Progress, Badge } from "@/components/ui";
 import { AreaChart, SplitBar } from "@/components/Sparkline";
-import { Money } from "@/components/site/mocks";
 import { Reveal } from "@/components/motion";
 import { useQuery } from "@tanstack/react-query";
 import { fetchLiveInsight } from "@/lib/api";
@@ -66,7 +65,7 @@ function Overview() {
       const t = new Date(s.timestamp).getTime();
       return t >= d.getTime() && t < next;
     });
-    return { label: d.toLocaleDateString(undefined, { month: "short", day: "numeric" }), value: Math.round(sum(day) * 100) / 100 };
+    return { label: d.toLocaleDateString(undefined, { month: "short", day: "numeric" }), value: sum(day) };
   });
 
   const seenBefore = new Set(within(sales, 3650 * DAY, 7 * DAY).map((s) => s.payer.toLowerCase()));
@@ -95,7 +94,7 @@ function Overview() {
             <p className="mt-1 text-ink-500">
               {today.length ? (
                 <>
-                  You&apos;ve taken <span className="font-semibold text-ink-900">{money.fmt(sum(today)).split(" (")[0]}</span> today across {today.length} sale{today.length > 1 ? "s" : ""}.
+                  You&apos;ve taken <span className="font-semibold text-ink-900">{money.show(sum(today))}</span> today across {today.length} sale{today.length > 1 ? "s" : ""}.
                 </>
               ) : (
                 "No sales yet today. Your first one is a tap away."
@@ -135,7 +134,7 @@ function Overview() {
             <div>
               <div className="text-sm text-ink-500">Sales, last {range} days</div>
               <div className="mt-1 font-display text-4xl font-bold">
-                <Money value={sum(cur)} />
+                <span className="tabular-nums">{money.show(sum(cur))}</span>
               </div>
               <div className="mt-1 flex gap-3 text-xs">
                 <span className={pct(sum(cur), sum(prev)) >= 0 ? "text-mint-600" : "text-rose-600"}>
@@ -153,7 +152,7 @@ function Overview() {
             </div>
           </div>
           <div className="mt-6">
-            <AreaChart points={series} format={(n) => formatUSD(n)} />
+            <AreaChart points={series} format={money.show} />
           </div>
         </Card>
 
@@ -196,11 +195,11 @@ function Overview() {
           <span className="text-xs text-ink-500">This week vs last week</span>
         </div>
         <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-5 md:grid-cols-3 lg:grid-cols-5">
-          <Metric label="Net sales" value={formatUSD(sum(thisWeek))} change={pct(sum(thisWeek), sum(lastWeek))} />
+          <Metric label="Net sales" value={money.show(sum(thisWeek))} change={pct(sum(thisWeek), sum(lastWeek))} />
           <Metric label="Sales" value={String(thisWeek.length)} change={pct(thisWeek.length, lastWeek.length)} />
           <Metric
             label="Average sale"
-            value={formatUSD(thisWeek.length ? sum(thisWeek) / thisWeek.length : 0)}
+            value={money.show(thisWeek.length ? sum(thisWeek) / thisWeek.length : 0)}
             change={pct(thisWeek.length ? sum(thisWeek) / thisWeek.length : 0, lastWeek.length ? sum(lastWeek) / lastWeek.length : 0)}
           />
           <Metric label="New customers" value={String(newCustomers)} />
@@ -240,7 +239,7 @@ function Overview() {
                     <span className="grid h-6 w-6 place-items-center rounded-full bg-violet-50 text-[11px] font-semibold text-violet-700">{i + 1}</span>
                     {nameOf(c) ? <span className="font-medium text-ink-800">{nameOf(c)}</span> : <span className="font-mono text-xs text-ink-500">{shorten(c)}</span>}
                   </span>
-                  <span className="font-semibold tabular-nums">{formatUSD(v)}</span>
+                  <span className="font-semibold tabular-nums">{money.show(v)}</span>
                 </div>
               ))}
             </div>
@@ -267,10 +266,10 @@ function Overview() {
                     {nameOf(s.payer) ? <span className="truncate text-sm font-medium text-ink-800">{nameOf(s.payer)}</span> : <span className="hidden font-mono text-xs text-ink-500 sm:inline">{shorten(s.payer)}</span>}
                   </div>
                   <div className="text-right">
-                    <div className="font-semibold tabular-nums">{money.fmt(s.amountUSD).split(" (")[0]}</div>
+                    <div className="font-semibold tabular-nums">{money.show(s.amountUSD)}</div>
                     <div className="text-xs text-ink-500">
                       {timeAgo(s.timestamp)}
-                      {s.repaidToPoolUSD > 0 && `, ${formatUSD(s.repaidToPoolUSD)} to your advance`}
+                      {s.repaidToPoolUSD > 0 && `, ${money.show(s.repaidToPoolUSD)} to your advance`}
                     </div>
                   </div>
                 </Link>
@@ -291,6 +290,7 @@ function Overview() {
 }
 
 function WeeklyInsight({ id }: { id: string }) {
+  const money = useMoney();
   const q = useQuery({ queryKey: ["insight", id], queryFn: () => fetchLiveInsight(id), refetchInterval: 120_000 });
   if (!q.data) return null;
   const s = q.data.stats;
@@ -303,14 +303,14 @@ function WeeklyInsight({ id }: { id: string }) {
             {q.data.sentences.map((line) => (
               <li key={line} className="flex gap-2">
                 <span className="text-violet-600">•</span>
-                {line}
+                {line.replace(/\$(\d+(?:\.\d+)?)/g, (_, n) => money.show(Number(n)))}
               </li>
             ))}
           </ul>
         </div>
         <div className="grid shrink-0 grid-cols-3 gap-3 text-center text-xs text-ink-500">
           <div className="rounded-xl bg-white/80 px-3 py-2 ring-1 ring-violet-100">
-            <div className="font-display text-lg font-bold text-ink-900">{formatUSD(s.revenueThisWeek)}</div>
+            <div className="font-display text-lg font-bold text-ink-900">{money.show(s.revenueThisWeek)}</div>
             this week
           </div>
           <div className="rounded-xl bg-white/80 px-3 py-2 ring-1 ring-violet-100">

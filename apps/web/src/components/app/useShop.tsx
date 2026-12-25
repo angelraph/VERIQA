@@ -6,12 +6,14 @@ import type { ReactNode } from "react";
 import { useIdentity } from "@/lib/identity";
 import { useMerchant } from "@/lib/useMerchant";
 import { fetchMerchantSales } from "@/lib/api";
+import { useDefaultCurrency } from "@/lib/money";
 import { ConnectWalletButton } from "@/components/ConnectWalletButton";
 
 /// Everything the merchant pages need about the current shop.
 export function useShop() {
   const id = useIdentity();
   const m = useMerchant(id.address);
+  useDefaultCurrency(m.registered ? m.profile.currency : undefined);
   const sales = useQuery({
     queryKey: ["sales", id.address],
     queryFn: () => fetchMerchantSales(id.address!, 500),

@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { fetchFx } from "./api";
 
 export const CURRENCIES: { code: string; label: string; symbol: string }[] = [
@@ -26,25 +26,53 @@ export const CURRENCIES: { code: string; label: string; symbol: string }[] = [
 
 const KEY = "veriga.currency";
 
-export function useCurrency(): [string, (c: string) => void] {
-  const [cur, setCur] = useState("USD");
+// One setting for the whole app, so changing it in one place changes every
+// amount on screen. Read from storage once, then kept in memory, so another
+// open tab can't switch the currency while someone is typing a sale.
+let chosen: string | null | undefined;
+const listeners = new Set<() => void>();
+const known = (c: string | null | undefined) => (c && CURRENCIES.some((x) => x.code === c) ? c : null);
+
+function readChosen(): string | null {
+  if (chosen === undefined) {
+    try {
+      chosen = known(localStorage.getItem(KEY));
+    } catch {
+      chosen = null;
+    }
+  }
+  return chosen ?? null;
+}
+
+function setCurrency(c: string) {
+  if (!known(c)) return;
+  chosen = c;
+  try {
+    localStorage.setItem(KEY, c);
+  } catch {
+    /* ignore */
+  }
+  listeners.forEach((l) => l());
+}
+
+/// Start with the currency the shop picked when it opened, unless this phone
+/// already has its own choice (a restored shop or a cashier's phone has none).
+export function useDefaultCurrency(code: string | undefined) {
   useEffect(() => {
-    try {
-      const v = localStorage.getItem(KEY);
-      if (v) setCur(v);
-    } catch {
-      /* ignore */
-    }
-  }, []);
-  const set = (c: string) => {
-    setCur(c);
-    try {
-      localStorage.setItem(KEY, c);
-    } catch {
-      /* ignore */
-    }
+    if (code && !readChosen()) setCurrency(code);
+  }, [code]);
+}
+
+function subscribe(l: () => void) {
+  listeners.add(l);
+  return () => {
+    listeners.delete(l);
   };
-  return [cur, set];
+}
+
+export function useCurrency(): [string, (c: string) => void] {
+  const cur = useSyncExternalStore(subscribe, () => readChosen() ?? "USD", () => "USD");
+  return [cur, setCurrency];
 }
 
 export function useFx() {
@@ -85,8 +113,10 @@ export function useMoney() {
     if (currency === "USD" || !rate) return formatUSD(usd);
     return `${formatLocal(usd * rate, currency)} (${formatUSD(usd)})`;
   };
+  /// The amount in the chosen currency only, for the shop's own screens.
+  const show = (usd: number) => (currency === "USD" || !rate ? formatUSD(usd) : formatLocal(usd * rate, currency));
   const toUSD = (local: number) => (rate ? local / rate : undefined);
-  return { currency, setCurrency, rate, fmt, toUSD, fxUpdatedAt: fx.data?.updatedAt ?? null };
+  return { currency, setCurrency, rate, rateReady: Boolean(rate), fmt, show, toUSD, fxUpdatedAt: fx.data?.updatedAt ?? null };
 }
 
 export function shorten(addr: string): string {

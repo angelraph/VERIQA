@@ -9,6 +9,7 @@ import { useIdentity } from "@/lib/identity";
 import { useMerchant } from "@/lib/useMerchant";
 import { useLang } from "@/lib/i18n";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
+import { CurrencySwitch } from "@/components/app/CurrencySwitch";
 import { isStaffDevice, getStaffName, signOutDevice } from "@/lib/deviceKey";
 
 const ICONS: Record<string, ReactNode> = {
@@ -41,6 +42,10 @@ const NAV = [
 ];
 
 const MOBILE = ["/dashboard", "/dashboard/today", "/sell", "/dashboard/debts", "/dashboard/settings"];
+
+/// Pages that list sales. Capital and the pool stay in dollars, because advances
+/// are paid out and repaid in dollars.
+const SHOWS_SALES = ["/dashboard", "/dashboard/today", "/dashboard/sales", "/dashboard/customers", "/dashboard/debts", "/dashboard/statements", "/me/receipts"];
 
 /// A cashier's phone only ever gets Sell and Today: it holds the shop's key,
 /// but has no business touching settings, statements or the lending side.
@@ -155,7 +160,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           </div>
         </header>
-        <main className="mx-auto max-w-6xl px-4 pb-28 pt-6 sm:px-6 lg:pb-12">{children}</main>
+        <main className="mx-auto max-w-6xl px-4 pb-28 pt-6 sm:px-6 lg:pb-12">
+          {SHOWS_SALES.includes(path) && (m.registered || path === "/me/receipts") && <CurrencySwitch className="mb-5" />}
+          {children}
+        </main>
       </div>
 
       <nav className="fixed inset-x-0 bottom-0 z-30 grid border-t border-ink-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" style={{ gridTemplateColumns: `repeat(${mobileHrefs.length}, minmax(0, 1fr))` }}>

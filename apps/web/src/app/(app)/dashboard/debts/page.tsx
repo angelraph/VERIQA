@@ -27,7 +27,7 @@ function Debts() {
   const money = useMoney();
   const fx = useFx();
   const [currency] = useCurrency();
-  const fmt = (usd: number) => money.fmt(usd).split(" (")[0];
+  const fmt = money.show;
 
   const list = useQuery({
     queryKey: ["debts", id.address],

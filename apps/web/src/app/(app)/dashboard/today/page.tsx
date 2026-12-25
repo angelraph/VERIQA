@@ -30,7 +30,7 @@ function Today() {
   const money = useMoney();
   const q = useQuery({ queryKey: ["today", id.address], queryFn: () => fetchToday(id.address!), enabled: Boolean(id.address), refetchInterval: 20_000 });
   const d = q.data;
-  const fmt = (usd: number) => money.fmt(usd).split(" (")[0];
+  const fmt = money.show;
   const change = d && d.yesterday.volumeUSD > 0 ? Math.round(((d.today.volumeUSD - d.yesterday.volumeUSD) / d.yesterday.volumeUSD) * 100) : null;
 
   function share() {

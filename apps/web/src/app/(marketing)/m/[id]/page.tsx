@@ -10,10 +10,11 @@ import { ADDR } from "@/lib/config";
 import { fetchMerchant, fetchMerchantSales, fetchMerchantAdvances, fetchScoreHistory, fetchScoreProof, decodeProfile, statementUrl, fetchReward, milestonesReached, type ScoreBreakdown } from "@/lib/api";
 import { shareText, siteOrigin } from "@/lib/share";
 import { WhatsAppButton } from "@/components/WhatsAppIcon";
-import { formatUSD, shorten, timeAgo } from "@/lib/money";
+import { formatUSD, useMoney, shorten, timeAgo } from "@/lib/money";
 import { Card, ScoreRing, Badge, TierBadge, TxLink, AddressLink, Empty, Progress, Button, Stat, Spinner } from "@/components/ui";
 import { AreaChart } from "@/components/Sparkline";
 import { Reveal } from "@/components/motion";
+import { CurrencySwitch } from "@/components/app/CurrencySwitch";
 
 const COMPONENTS: { key: keyof ScoreBreakdown; label: string; max: number }[] = [
   { key: "settledComponent", label: "Sales paid in crypto", max: 250 },
@@ -28,6 +29,7 @@ const COMPONENTS: { key: keyof ScoreBreakdown; label: string; max: number }[] = 
 
 export default function MerchantProfilePage({ params }: { params: { id: string } }) {
   const id = decodeURIComponent(params.id);
+  const money = useMoney();
   const merchant = useQuery({ queryKey: ["merchant", id], queryFn: () => fetchMerchant(id), refetchInterval: 60_000 });
   const sales = useQuery({ queryKey: ["sales", id], queryFn: () => fetchMerchantSales(id, 50), enabled: Boolean(merchant.data), refetchInterval: 60_000 });
   const advances = useQuery({ queryKey: ["advances", id], queryFn: () => fetchMerchantAdvances(id), enabled: Boolean(merchant.data) });
@@ -105,9 +107,11 @@ export default function MerchantProfilePage({ params }: { params: { id: string }
         </div>
       )}
 
+      <CurrencySwitch />
+
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Paid in crypto" value={b.settledTxCount} hint={formatUSD(b.settledVolumeUSD)} />
-        <Stat label="Cash sales confirmed" value={b.attestedTxCount} hint={`${formatUSD(b.attestedVolumeUSD)} counted toward score`} />
+        <Stat label="Paid in crypto" value={b.settledTxCount} hint={money.show(b.settledVolumeUSD)} />
+        <Stat label="Cash sales confirmed" value={b.attestedTxCount} hint={`${money.show(b.attestedVolumeUSD)} counted toward score`} />
         <Stat label="Customers" value={b.distinctCustomers} hint={`${Math.round(b.repeatCustomerRate * 100)}% came back`} />
         <Stat label="Advances repaid" value={m.credit.advancesRepaid} hint={m.credit.defaults ? `${m.credit.defaults} defaulted` : "No defaults"} />
       </div>
@@ -220,7 +224,7 @@ export default function MerchantProfilePage({ params }: { params: { id: string }
                       <TierBadge tier={s.tier} method={s.method} />
                     </td>
                     <td className="px-3 py-3 font-mono text-xs text-ink-500">{shorten(s.payer)}</td>
-                    <td className="px-3 py-3 text-right font-semibold tabular-nums">{formatUSD(s.amountUSD)}</td>
+                    <td className="px-3 py-3 text-right font-semibold tabular-nums">{money.show(s.amountUSD)}</td>
                     <td className="px-3 py-3 text-ink-500">{timeAgo(s.timestamp)}</td>
                     <td className="px-6 py-3 text-right">
                       <TxLink hash={s.txHash} label="Tx" />

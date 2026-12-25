@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useShop, ShopGate } from "@/components/app/useShop";
 import { statementUrl } from "@/lib/api";
-import { formatUSD, shorten, useMoney } from "@/lib/money";
+import { shorten, useMoney } from "@/lib/money";
 import { Card, TierBadge, TxLink, Stat, Empty } from "@/components/ui";
 
 type Filter = "all" | "settled" | "attested";
@@ -51,7 +51,7 @@ function Sales() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold sm:text-3xl">Sales</h1>
-          <p className="mt-1 text-ink-500">Every sale on your record, with its proof.</p>
+          <p className="mt-1 text-ink-500">Every sale on your record, with its proof. The CSV file is in dollars.</p>
         </div>
         <div className="flex gap-2">
           <a href={statementUrl(id.address!, "csv", from)} className="rounded-full bg-white px-4 py-2 text-sm font-semibold ring-1 ring-ink-200 hover:ring-ink-300">
@@ -64,10 +64,10 @@ function Sales() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Total" value={money.fmt(total).split(" (")[0]} hint={salesCount(rows.length)} />
-        <Stat label="Paid in crypto" value={formatUSD(settled.reduce((a, r) => a + r.amountUSD, 0))} hint={salesCount(settled.length)} />
-        <Stat label="Cash, confirmed" value={formatUSD(total - settled.reduce((a, r) => a + r.amountUSD, 0))} hint={salesCount(rows.length - settled.length)} />
-        <Stat label="Sent to your advance" value={formatUSD(repaid)} hint="automatic repayments" />
+        <Stat label="Total" value={money.show(total)} hint={salesCount(rows.length)} />
+        <Stat label="Paid in crypto" value={money.show(settled.reduce((a, r) => a + r.amountUSD, 0))} hint={salesCount(settled.length)} />
+        <Stat label="Cash, confirmed" value={money.show(total - settled.reduce((a, r) => a + r.amountUSD, 0))} hint={salesCount(rows.length - settled.length)} />
+        <Stat label="Sent to your advance" value={money.show(repaid)} hint="automatic repayments" />
       </div>
 
       <Card className="!p-0">
@@ -143,8 +143,8 @@ function Sales() {
                       <TierBadge tier={r.tier} method={r.method} />
                     </td>
                     <td className="px-3 py-3 font-mono text-xs text-ink-500">{shorten(r.payer)}</td>
-                    <td className="px-3 py-3 text-right font-semibold tabular-nums">{formatUSD(r.amountUSD)}</td>
-                    <td className="px-3 py-3 text-right tabular-nums text-ink-500">{r.repaidToPoolUSD ? formatUSD(r.repaidToPoolUSD) : "None"}</td>
+                    <td className="px-3 py-3 text-right font-semibold tabular-nums">{money.show(r.amountUSD)}</td>
+                    <td className="px-3 py-3 text-right tabular-nums text-ink-500">{r.repaidToPoolUSD ? money.show(r.repaidToPoolUSD) : "None"}</td>
                     <td className="px-5 py-3 text-right">
                       <TxLink hash={r.txHash} label="Tx" />
                     </td>

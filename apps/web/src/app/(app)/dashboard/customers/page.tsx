@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useShop, ShopGate } from "@/components/app/useShop";
 import { useCustomerNames } from "@/lib/customerNames";
-import { formatUSD, shorten, timeAgo } from "@/lib/money";
+import { useMoney, shorten, timeAgo } from "@/lib/money";
 import { Card, Stat, Empty, Badge, AddressLink } from "@/components/ui";
 
 const DAY = 86_400_000;
@@ -29,6 +29,7 @@ interface Row {
 
 function Customers() {
   const { id, sales } = useShop();
+  const money = useMoney();
   const { nameOf, setName } = useCustomerNames(id.address);
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<"visits" | "spent" | "recent">("visits");
@@ -146,7 +147,7 @@ function Customers() {
                       <div className="text-xs text-ink-500">{r.visits === 1 ? "purchase" : "purchases"}</div>
                     </div>
                     <div>
-                      <div className="text-lg font-bold tabular-nums">{formatUSD(r.total)}</div>
+                      <div className="text-lg font-bold tabular-nums">{money.show(r.total)}</div>
                       <div className="text-xs text-ink-500">spent</div>
                     </div>
                   </div>
