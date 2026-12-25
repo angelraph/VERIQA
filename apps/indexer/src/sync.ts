@@ -1,4 +1,5 @@
 import { db } from "./db";
+import { logError } from "./log";
 import { pollOnce } from "./poller";
 import { PrismaRepository } from "./prismaRepository";
 
@@ -49,7 +50,7 @@ export async function syncIfStale(maxWaitMs = 800): Promise<void> {
   if (!inflight) {
     inflight = syncNow()
       .then(() => undefined)
-      .catch((err) => console.error("[sync] catch-up failed:", err))
+      .catch((err) => logError("sync", err))
       .finally(() => {
         lastRun = Date.now();
         inflight = null;

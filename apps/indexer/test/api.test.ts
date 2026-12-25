@@ -286,6 +286,42 @@ describe("growth endpoints", () => {
     expect(owed.typed.USD.amount).toBe(10);
   });
 
+  it("keeps a history of actions without anything private in it", async () => {
+    const rows = await db.actionLog.findMany({ where: { ref: "ab".repeat(16) }, orderBy: { id: "asc" } });
+    expect(rows.map((r) => [r.action, r.ok])).toEqual([
+      ["debt.create", true],
+      ["debt.confirm", false], // the shop tried to confirm its own debt
+      ["debt.confirm", true],
+      ["debt.settle", false], // a stranger tried to settle it
+      ["debt.settle", true],
+    ]);
+    const all = JSON.stringify(await db.actionLog.findMany());
+    for (const secret of ["Chidi", "2 yards", "2500000"]) expect(all).not.toContain(secret);
+  });
+
+  it("answers with an error and logs it when the database fails, and survives a broken log", async () => {
+    const before = await db.errorLog.count();
+    const spy = vi.spyOn(db.debt, "findUnique").mockRejectedValueOnce(new Error("connection lost") as never);
+    const res = await request(app).get(`/api/growth/debts/${"ab".repeat(16)}`).timeout(5000);
+    spy.mockRestore();
+    expect(res.status).toBe(500);
+    expect(res.body.error).not.toContain("connection lost");
+    expect(await db.errorLog.count()).toBe(before + 1);
+
+    const broken = vi.spyOn(db.actionLog, "create").mockRejectedValue(new Error("log down") as never);
+    const ok = await request(app).post("/api/growth/reward").send(await signed(shopKey, "reward.set", { everyN: 2, text: "Free drink" }));
+    broken.mockRestore();
+    expect(ok.status).toBe(200);
+  });
+
+  it("takes error reports from phones, cleaned and limited", async () => {
+    const send = () => request(app).post("/api/log/error").send({ message: 'Error: bad "Chidi"', path: "/d#" + "ab".repeat(16) });
+    for (let i = 0; i < 12; i++) expect((await send()).status).toBe(204);
+    const rows = await db.errorLog.findMany({ where: { source: "web" } });
+    expect(rows).toHaveLength(10);
+    expect(rows[0]).toMatchObject({ message: "Error: bad [text]", path: "/d" });
+  });
+
   it("keeps sale alerts off until push keys are configured", async () => {
     const res = await request(app).get("/api/growth/push/key");
     expect(res.body.enabled).toBe(false);

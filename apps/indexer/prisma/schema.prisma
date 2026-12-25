@@ -164,6 +164,35 @@ model RateHit {
   @@index([bucket, at])
 }
 
+/// Something that went wrong, on the server or on a phone. Cleaned of anything
+/// private before it is saved (see src/log.ts) and deleted after 30 days.
+model ErrorLog {
+  id      Int      @id @default(autoincrement())
+  at      DateTime @default(now())
+  source  String
+  message String
+  path    String?
+
+  @@index([at])
+}
+
+/// Who did what and when: sales, debts, rewards, alerts. Never holds names,
+/// notes, amounts or signatures, only the public wallet and the record's id.
+model ActionLog {
+  id     Int      @id @default(autoincrement())
+  at     DateTime @default(now())
+  action String
+  ok     Boolean
+  status Int
+  wallet String?
+  ref    String?
+  reason String?
+
+  @@index([at])
+  @@index([wallet, at])
+  @@index([ref])
+}
+
 /// Singleton-per-key table tracking poller progress across restarts.
 model IndexerState {
   key       String @id

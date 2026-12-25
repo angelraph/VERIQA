@@ -1,4 +1,5 @@
 import { db } from "../db";
+import { logError } from "../log";
 import { getRates } from "../routes/fx";
 
 /// What the shop typed in its own money, e.g. ₦100,000. The signed, on-chain
@@ -47,7 +48,7 @@ export async function saveLocalAmount(merchant: string, saleRef: string, units: 
     await db.saleLocal.upsert({ where: { id }, create: { id, ...local }, update: local });
     return local;
   } catch (e) {
-    console.error("[sale-local] not saved:", (e as Error)?.message);
+    await logError("sale-local", e);
     return null;
   }
 }

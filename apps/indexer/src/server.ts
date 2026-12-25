@@ -9,12 +9,15 @@ import { fxRouter } from "./routes/fx";
 import { receiptsRouter } from "./routes/receipts";
 import { creditRouter } from "./routes/credit";
 import { growthRouter } from "./routes/growth";
+import { logRouter } from "./routes/log";
+import { actionHistory, catchAsync, deleteOldErrors, logError } from "./log";
 import { syncIfStale, syncNow } from "./sync";
 import { probeHealth, type HealthReport } from "./health";
 
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: "64kb" }));
+app.use(actionHistory);
 
 // Shallow check for uptime pings; ?deep adds the public status report used by
 // the /status page. Deep results are cached briefly so polling stays cheap.
@@ -65,6 +68,7 @@ app.get("/api/cron/sync", async (req, res) => {
   try {
     res.json({ ok: true, ...(await syncNow()) });
   } catch (e) {
+    await logError("cron-sync", e);
     res.status(500).json({ ok: false, error: (e as Error).message });
   }
 });
@@ -81,6 +85,7 @@ app.get("/api/cron/daily", async (req, res) => {
   const out: Record<string, unknown> = {};
   try {
     out.sync = await syncNow();
+    out.oldErrorsDeleted = await deleteOldErrors().catch(() => 0);
     const { normalizePrivateKey } = await import("./keys");
     if (normalizePrivateKey(process.env.UPDATER_PRIVATE_KEY) ?? normalizePrivateKey(process.env.RELAYER_PRIVATE_KEY)) {
       const { publishScores } = await import("./publisher");
@@ -94,9 +99,12 @@ app.get("/api/cron/daily", async (req, res) => {
     }
     res.json({ ok: true, ...out });
   } catch (e) {
+    await logError("cron-daily", e);
     res.status(500).json({ ok: false, error: (e as Error).message, ...out });
   }
 });
+
+for (const r of [merchantsRouter, customersRouter, tractionRouter, relayRouter, fxRouter, receiptsRouter, creditRouter, growthRouter, logRouter]) catchAsync(r);
 
 app.use("/api/merchants", merchantsRouter);
 app.use("/api/customers", customersRouter);
@@ -106,11 +114,14 @@ app.use("/api/fx", fxRouter);
 app.use("/api/receipts", receiptsRouter);
 app.use("/api/credit", creditRouter);
 app.use("/api/growth", growthRouter);
+app.use("/api/log", logRouter);
 
 // Last line of defense: an unexpected error answers 500 instead of stopping the process.
-app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  console.error("[api] unhandled error:", err);
-  if (!res.headersSent) res.status(500).json({ error: "Something went wrong." });
+app.use(async (err: any, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  // A malformed or oversized body is the sender's mistake, not a fault here.
+  const status = err?.status >= 400 && err?.status < 500 ? err.status : 500;
+  if (status === 500) await logError("api", err, req.originalUrl);
+  if (!res.headersSent) res.status(status).json({ error: status === 500 ? "Something went wrong. Please try again." : "Bad request." });
 });
 
 const port = Number(process.env.PORT ?? 4000);

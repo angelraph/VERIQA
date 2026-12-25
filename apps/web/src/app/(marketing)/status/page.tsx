@@ -19,6 +19,7 @@ interface HealthReport {
   sync: { level: Level; indexedTo: string | null; chainHead: string | null; blocksBehind: number | null };
   relayer: { level: Level; enabled: boolean; address: string | null; balanceQIE: string | null; lowThresholdQIE: string };
   lastSale: { at: string | null; minutesAgo: number | null };
+  errorsLastDay?: number | null;
 }
 
 /// The deep check answers 503 with the same report when something is down,
@@ -101,8 +102,11 @@ function buildRows(h: HealthReport | undefined, failed: boolean): Row[] {
       ? "No sales indexed yet."
       : `The most recent sale on Veriga was recorded ${ago(ls.minutesAgo)}.${ls.minutesAgo > 24 * 60 ? " Quiet days happen. That alone isn't an outage." : ""}`;
 
+  const errors = h.errorsLastDay;
+  const appDetail = typeof errors === "number" ? `${errors.toLocaleString()} error${errors === 1 ? "" : "s"} logged in the last 24 hours` : undefined;
+
   return [
-    { name: "App", level: "ok", line: "The website is up and the Veriga API is answering." },
+    { name: "App", level: "ok", line: "The website is up and the Veriga API is answering.", detail: appDetail },
     {
       name: "Indexer sync",
       level: s.level,

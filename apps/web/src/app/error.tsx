@@ -1,8 +1,11 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
+import { reportError } from "@/lib/reportError";
 
-export default function ErrorPage({ reset }: { error: Error; reset: () => void }) {
+export default function ErrorPage({ error, reset }: { error: Error; reset: () => void }) {
+  useEffect(() => void reportError(error), [error]);
   return (
     <div className="grid min-h-[70vh] place-items-center px-6">
       <div className="max-w-md text-center">

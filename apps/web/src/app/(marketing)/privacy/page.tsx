@@ -7,7 +7,7 @@ export default function PrivacyPage() {
   return (
     <>
       <PageHero eyebrow="Legal" title="Privacy" ribbon={false}>
-        <p className="mt-4 text-ink-500">Last updated 23 November 2026. Short version: we collect as little as we can, and most of what exists is on a public blockchain by design.</p>
+        <p className="mt-4 text-ink-500">Last updated 25 December 2026. Short version: we collect as little as we can, and most of what exists is on a public blockchain by design.</p>
       </PageHero>
       <article className="container-page prose-veriga max-w-3xl pb-20">
         <h2>What&apos;s public</h2>
@@ -29,6 +29,12 @@ export default function PrivacyPage() {
           The indexer reads public blockchain data. The relayer sees the signed requests it submits for you, plus standard request logs (IP
           address and time) that we keep only to stop abuse and that we delete regularly. The sale details in a QR link travel in the URL
           fragment, which browsers don&apos;t send to servers.
+        </p>
+        <h2>Error reports and action history</h2>
+        <p>
+          When a page breaks, your browser sends us the error text and the page address. We remove links, emails, long numbers and quoted text before saving it, and
+          delete it after 30 days. We also keep a history of actions such as &quot;sale recorded&quot; or &quot;debt confirmed&quot;, with the public wallet address, the time, and
+          whether it worked. It never includes names, notes, amounts, keys or signatures.
         </p>
         <h2>Stored on your device</h2>
         <p>Veriga stores your phone key and display preferences, such as your currency, in your browser&apos;s local storage. Clearing your browser data removes them, so back up your key first.</p>

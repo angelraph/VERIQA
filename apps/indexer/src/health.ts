@@ -15,6 +15,7 @@ export interface HealthInputs {
   relayerBalanceWei: bigint | null;
   lastSaleAt: Date | null;
   lowBalanceWei: bigint;
+  errorsLastDay?: number | null;
   now: Date;
 }
 
@@ -25,6 +26,8 @@ export interface HealthReport {
   sync: { level: Level; indexedTo: string | null; chainHead: string | null; blocksBehind: number | null };
   relayer: { level: Level; enabled: boolean; address: string | null; balanceQIE: string | null; lowThresholdQIE: string };
   lastSale: { at: string | null; minutesAgo: number | null };
+  /// How many errors were logged in the last 24 hours. The count only.
+  errorsLastDay: number | null;
   // Kept for older callers of /api/health?deep.
   chainHead: string | null;
   indexedTo: string | null;
@@ -77,6 +80,7 @@ export function assessHealth(i: HealthInputs): HealthReport {
       lowThresholdQIE: formatEther(i.lowBalanceWei),
     },
     lastSale: { at: i.lastSaleAt?.toISOString() ?? null, minutesAgo },
+    errorsLastDay: i.errorsLastDay ?? null,
     chainHead: i.chainHead?.toString() ?? null,
     indexedTo: i.indexedTo?.toString() ?? null,
     blocksBehind,
@@ -86,22 +90,24 @@ export function assessHealth(i: HealthInputs): HealthReport {
 /// Runs the probes. Each one fails on its own, so a slow RPC still lets the
 /// page show that the database is fine, and the other way round.
 export async function probeHealth(now = new Date()): Promise<HealthReport> {
-  const [{ db }, { publicClient }, { normalizePrivateKey }, { privateKeyToAccount }] = await Promise.all([
+  const [{ db }, { publicClient }, { normalizePrivateKey }, { privateKeyToAccount }, { countRecentErrors }] = await Promise.all([
     import("./db"),
     import("./chainClient"),
     import("./keys"),
     import("viem/accounts"),
+    import("./log"),
   ]);
   const key = normalizePrivateKey(process.env.RELAYER_PRIVATE_KEY);
   const relayer = key ? privateKeyToAccount(key).address : null;
   const timeout = <T>(p: Promise<T>, ms = 4_000) =>
     Promise.race([p, new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
 
-  const [state, head, lastSale, balance] = await Promise.allSettled([
+  const [state, head, lastSale, balance, errors] = await Promise.allSettled([
     timeout(db.indexerState.findUnique({ where: { key: "lastBlock" } })),
     timeout(publicClient.getBlockNumber()),
     timeout(db.payment.findFirst({ orderBy: { timestamp: "desc" }, select: { timestamp: true } })),
     relayer ? timeout(publicClient.getBalance({ address: relayer })) : Promise.resolve(null),
+    timeout(countRecentErrors(now)),
   ]);
 
   const dbOk = state.status === "fulfilled" && lastSale.status === "fulfilled";
@@ -114,6 +120,7 @@ export async function probeHealth(now = new Date()): Promise<HealthReport> {
     relayerBalanceWei: balance.status === "fulfilled" ? balance.value : null,
     lastSaleAt: lastSale.status === "fulfilled" ? lastSale.value?.timestamp ?? null : null,
     lowBalanceWei: lowBalanceWei(),
+    errorsLastDay: errors.status === "fulfilled" ? errors.value : null,
     now,
   });
 }

@@ -4,11 +4,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { WagmiProvider } from "wagmi";
 import { useState, type ReactNode } from "react";
 import { wagmiConfig } from "@/lib/wagmi";
+import { useErrorReports } from "@/lib/reportError";
 import { useServiceWorker } from "@/components/InstallApp";
 
 export function Providers({ children }: { children: ReactNode }) {
   const [queryClient] = useState(() => new QueryClient());
   useServiceWorker();
+  useErrorReports();
 
   return (
     <WagmiProvider config={wagmiConfig}>
