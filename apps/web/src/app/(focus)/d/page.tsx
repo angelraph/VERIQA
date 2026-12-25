@@ -98,6 +98,10 @@ export default function ConfirmDebtPage() {
         )}
         {debt.note && <div className="mt-2 text-ink-600">{debt.note}</div>}
         {debt.dueAt && debt.balance > 0 && <div className="mt-1 text-sm text-ink-500">{say("d.due", { date: dueDate(debt.dueAt) })}</div>}
+        {debt.rebate?.state === "open" && debt.dueAt && (
+          <div className="mt-4 rounded-2xl bg-amber-50 p-4 text-sm font-medium text-amber-900">{say("d.offer", { date: dueDate(debt.dueAt), amount: amount(debt.rebate.amount), left: amount(debt.payNow) })}</div>
+        )}
+        {debt.rebate?.state === "given" && <div className="mt-4 text-sm font-medium text-mint-700">{say("d.offGiven", { amount: amount(debt.rebate.amount) })}</div>}
         {debt.cancelledAt ? (
           <div className="mt-6 rounded-2xl bg-canvas p-4 font-semibold text-ink-600">{t(supplier ? "s.cancelled" : "d.cancelled")}</div>
         ) : debt.settledAt ? (

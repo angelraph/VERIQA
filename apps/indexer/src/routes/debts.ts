@@ -1,7 +1,7 @@
 import { Router, type Response } from "express";
 import { db } from "../db";
 import { verifyAction } from "../growth/auth";
-import { cents, debtBalance, debtView, isWaiting, waitingTotal, type DebtRow } from "../growth/debts";
+import { cents, debtBalance, debtView, isWaiting, toClear, waitingTotal, type DebtRow } from "../growth/debts";
 import { decodeProfileURI } from "../growth/profile";
 import { notifyMerchant } from "../growth/push";
 import { checkDebtAmount, localLabel } from "../growth/saleLocal";
@@ -32,7 +32,7 @@ debtsRouter.post("/", async (req, res) => {
   const v = await verifyAction(req.body, "debt.create");
   if (!v.ok) return bad(res, 401, v.reason);
   if (!(await db.merchant.findUnique({ where: { wallet: v.signer }, select: { wallet: true } }))) return bad(res, 403, "only a registered shop can record a debt");
-  const p = v.payload as Record<"id" | "amount" | "customerLabel" | "note" | "local" | "direction" | "dueAt" | "paidNow", unknown>;
+  const p = v.payload as Record<"id" | "amount" | "customerLabel" | "note" | "local" | "direction" | "dueAt" | "paidNow" | "rebate", unknown>;
   if (typeof p.id !== "string" || !ID.test(p.id)) return bad(res, 400, "bad id");
   if (p.direction !== undefined && p.direction !== "customer" && p.direction !== "supplier") return bad(res, 400, "bad direction");
   const direction = p.direction ?? "customer";
@@ -51,8 +51,12 @@ debtsRouter.post("/", async (req, res) => {
   const existing = await load(p.id);
   if (existing) return existing.merchantWallet === v.signer ? res.json({ debt: debtView(existing) }) : bad(res, 409, "that id is taken, try again");
   const local = p.local ? checkDebtAmount(p.local, units, (await getRates())?.rates ?? {}) : null;
+  const total = local?.amount ?? cents(Number(units) / 1e6);
+  const rebate = readAmount(p.rebate);
+  if (rebate < 0 || rebate >= total) return bad(res, 400, "the discount must be less than the total");
+  if (rebate > 0 && (direction !== "customer" || !dueAt || dueAt.getTime() <= Date.now())) return bad(res, 400, "a discount needs a due date that hasn't passed");
   const paidNow = direction === "supplier" ? readAmount(p.paidNow) : 0;
-  if (paidNow < 0 || paidNow > (local?.amount ?? cents(Number(units) / 1e6))) return bad(res, 400, "you can't have paid more than the total");
+  if (paidNow < 0 || paidNow > total) return bad(res, 400, "you can't have paid more than the total");
   await db.debt.create({
     data: {
       id: p.id,
@@ -65,6 +69,7 @@ debtsRouter.post("/", async (req, res) => {
       note: typeof p.note === "string" ? p.note.trim().slice(0, 120) : "",
       merchantSig: req.body.signature,
       dueAt,
+      rebate: rebate || null,
       // Money already handed over still waits for the supplier to say yes.
       ...(paidNow > 0 ? { payments: { create: { id: `first:${p.id}`, amount: paidNow, recordedBy: v.signer } } } : {}),
     },
@@ -175,10 +180,13 @@ async function atomically(steps: (tx: Tx) => Promise<boolean>): Promise<boolean>
 function receive(d: DebtRow, amount: number, save: (tx: Tx, now: Date) => Promise<boolean>) {
   const paid = cents(d.paid + amount);
   const now = new Date();
+  const clears = amount >= toClear(d, now);
+  // Finished with less than the full balance: the on-time discount covered the rest.
+  const discounted = clears && amount < debtBalance(d).balance;
   return atomically(async (tx) => {
     const moved = await tx.debt.updateMany({
       where: { id: d.id, paid: d.paid, settledAt: null, cancelledAt: null },
-      data: { paid, ...(paid >= debtBalance(d).total ? { settledAt: now } : {}) },
+      data: { paid, ...(clears ? { settledAt: now } : {}), ...(discounted ? { rebatedAt: now } : {}) },
     });
     return moved.count === 1 && (await save(tx, now));
   });
@@ -211,7 +219,8 @@ debtsRouter.post("/:id/pay", async (req, res) => {
     if (amount > cents(balance - waitingTotal(d))) return bad(res, 400, "that is more than what is left to pay");
     await atomically(async (tx) => Boolean(await tx.debtPayment.create({ data: { id: p.payId as string, debtId: d.id, amount, recordedBy: v.signer } })));
   } else {
-    if (amount > balance) return bad(res, 400, "that is more than what is left to pay");
+    const most = toClear(d);
+    if (amount > most) return bad(res, 400, most < balance ? `with the discount, only ${money(d, most)} is left to pay` : "that is more than what is left to pay");
     await addReceived(d, p.payId, amount, v.signer);
   }
   const after = (await load(d.id))!;
@@ -266,7 +275,7 @@ debtsRouter.post("/:id/settle", async (req, res) => {
   if (!d || (v.payload as { id?: string }).id !== d.id) return bad(res, 404, "not found");
   if (d.merchantWallet !== v.signer || d.direction !== "customer") return bad(res, 403, "only the person being paid can mark this paid");
   if (d.cancelledAt) return bad(res, 409, "this debt was cancelled");
-  if (!d.settledAt) await addReceived(d, `settle:${d.id}`, debtBalance(d).balance, v.signer);
+  if (!d.settledAt) await addReceived(d, `settle:${d.id}`, toClear(d), v.signer);
   const after = (await load(d.id))!;
   if (!after.settledAt) return bad(res, 409, CHANGED);
   res.json({ debt: debtView(after) });

@@ -44,6 +44,7 @@ function Debts() {
   const [tab, setTab] = useState<DebtRecord["direction"]>("customer");
   const supplier = tab === "supplier";
   const [due, setDue] = useState("");
+  const [off, setOff] = useState("");
   const [paidNow, setPaidNow] = useState("");
   const [who, setWho] = useState("");
   const [amount, setAmount] = useState("");
@@ -67,6 +68,7 @@ function Debts() {
         direction: tab,
         // The whole of the chosen day still counts as on time.
         dueAt: due ? new Date(`${due}T23:59:59`).toISOString() : undefined,
+        rebate: !supplier && due && Number(off) > 0 ? Number(off) : undefined,
         paidNow: supplier && Number(paidNow) > 0 ? Number(paidNow) : undefined,
         amount: units.toString(),
         local: { currency, amount: Number(amount) },
@@ -78,6 +80,7 @@ function Debts() {
       setAmount("");
       setNote("");
       setDue("");
+      setOff("");
       setPaidNow("");
       list.refetch();
     } catch (e) {
@@ -189,6 +192,12 @@ function Debts() {
             Pay by (optional)
             <input type="date" value={due} onChange={(e) => setDue(e.target.value)} className="input mt-1" />
           </label>
+          {!supplier && due && (
+            <label className="text-sm text-ink-600">
+              Discount if paid by then (optional)
+              <input value={off} onChange={(e) => setOff(e.target.value.replace(/[^\d.]/g, ""))} inputMode="decimal" placeholder="e.g. 500" className="input mt-1" />
+            </label>
+          )}
         </div>
         <Button className="mt-4" loading={busy === "create"} disabled={!amount || !who.trim()} onClick={create}>
           Save debt
@@ -255,6 +264,7 @@ function Debts() {
                 </span>
                 <span className="tabular-nums">
                   {fmt(d)}, {d.cancelledAt ? "cancelled" : "paid"} {timeAgo((d.cancelledAt ?? d.settledAt)!)}
+                  {d.rebate?.state === "given" ? `, ${formatTyped({ currency: d.currency, amount: d.rebate.amount })} off` : ""}
                 </span>
               </li>
             ))}

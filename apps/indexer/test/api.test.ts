@@ -335,6 +335,48 @@ describe("growth endpoints", () => {
     expect(list.body.debts.map((d: { id: string }) => d.id)).toEqual(expect.arrayContaining([mistake, agreed])); // still in the history
   });
 
+  describe("a discount for paying on time", () => {
+    const dollars = (n: number) => ({ amount: String(n * 1e6), local: { currency: "USD", amount: n } });
+    const soon = () => new Date(Date.now() + 3 * 86_400_000).toISOString();
+    const make = async (id: string, extra: object) => request(app).post("/api/growth/debts").send(await signed(shopKey, "debt.create", { id, customerLabel: "Bola", ...dollars(100), dueAt: soon(), rebate: 5, ...extra }));
+    const pay = async (id: string, payId: string, amount: number) => request(app).post(`/api/growth/debts/${id}/pay`).send(await signed(shopKey, "debt.pay", { id, payId, amount }));
+
+    it("takes it off once, only when everything else is paid in time", async () => {
+      const id = "81".repeat(16);
+      expect((await make(id, {})).body.debt).toMatchObject({ balance: 100, payNow: 95, rebate: { amount: 5, state: "open" } });
+      expect((await pay(id, "82".repeat(16), 40)).body.debt).toMatchObject({ balance: 60, payNow: 55, settledAt: null, rebate: { state: "open" } });
+      expect((await pay(id, "83".repeat(16), 60)).body.error).toContain("$55"); // never take more than is needed
+      const done = (await pay(id, "84".repeat(16), 55)).body.debt;
+      expect(done).toMatchObject({ total: 100, paid: 95, balance: 0, payNow: 0, rebate: { amount: 5, state: "given" } });
+      expect(done.settledAt).toBeTruthy();
+      expect((await pay(id, "84".repeat(16), 55)).body.debt.paid).toBe(95); // a retry changes nothing
+      expect((await pay(id, "85".repeat(16), 1)).status).toBe(409);
+    });
+
+    it("gives nothing for a late payment", async () => {
+      const id = "86".repeat(16);
+      await make(id, {});
+      await db.debt.update({ where: { id }, data: { dueAt: new Date(Date.now() - 1000) } });
+      expect((await pay(id, "87".repeat(16), 95)).body.debt).toMatchObject({ balance: 5, payNow: 5, settledAt: null, rebate: { state: "missed" } });
+      expect((await pay(id, "88".repeat(16), 5)).body.debt).toMatchObject({ paid: 100, balance: 0, rebate: { state: "missed" } });
+    });
+
+    it("needs a due date, a smaller amount than the debt, and a customer", async () => {
+      expect((await make("91".repeat(16), { dueAt: undefined })).status).toBe(400);
+      expect((await make("92".repeat(16), { dueAt: new Date(Date.now() - 86_400_000).toISOString() })).status).toBe(400);
+      expect((await make("93".repeat(16), { rebate: 100 })).status).toBe(400);
+      expect((await make("94".repeat(16), { rebate: -5 })).status).toBe(400);
+      expect((await make("95".repeat(16), { direction: "supplier" })).status).toBe(400);
+    });
+
+    it("counts for older app versions that mark a debt paid", async () => {
+      const id = "96".repeat(16);
+      await make(id, {});
+      const res = await request(app).post(`/api/growth/debts/${id}/settle`).send(await signed(shopKey, "debt.settle", { id }));
+      expect(res.body.debt).toMatchObject({ paid: 95, balance: 0, rebate: { state: "given" } });
+    });
+  });
+
   describe("what the shop owes suppliers", () => {
     const supplierKey = "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a" as const;
     const act = async (key: `0x${string}`, id: string, what: string, payload: object = {}) => request(app).post(`/api/growth/debts/${id}/${what}`).send(await signed(key, `debt.${what}`, { id, ...payload }));

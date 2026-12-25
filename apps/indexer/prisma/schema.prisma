@@ -145,6 +145,9 @@ model Debt {
   confirmedAt     DateTime?
   settledAt       DateTime?
   dueAt           DateTime?
+  /// Taken off once if everything else is paid by the due date.
+  rebate          Float?
+  rebatedAt       DateTime?
   /// The other side opened the link and said it isn't right.
   disputedAt      DateTime?
   /// Once both sides have confirmed a debt, both must agree to cancel it.

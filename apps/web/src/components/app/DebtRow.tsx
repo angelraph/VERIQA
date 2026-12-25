@@ -36,7 +36,8 @@ export function DebtRow({
   const show = (n: number) => formatTyped({ currency: d.currency, amount: n });
   const supplier = d.direction === "supplier";
   const name = d.customerLabel || (supplier ? "Supplier" : "Customer");
-  const canPay = Math.round((d.balance - d.waiting) * 100) / 100;
+  const canPay = Math.round((d.payNow - d.waiting) * 100) / 100;
+  const discount = d.rebate?.state === "open" ? d.rebate.amount : 0;
 
   async function run(fn: () => Promise<void>) {
     setBusy(true);
@@ -69,7 +70,7 @@ export function DebtRow({
 
   const n = Number(amount);
   const tooMuch = n > canPay;
-  const left = Math.round((canPay - n) * 100) / 100;
+  const left = Math.round((canPay + discount - n) * 100) / 100;
 
   return (
     <li className="px-5 py-3 sm:px-6">
@@ -85,6 +86,7 @@ export function DebtRow({
             {timeAgo(d.createdAt)}
             {d.dueAt ? `, due ${dueDate(d.dueAt)}` : ""}
           </div>
+          {discount > 0 && <div className="mt-0.5 text-xs font-medium text-mint-700">{show(discount)} off if all is paid by then</div>}
         </div>
         <div className="text-right">
           <div className="font-semibold tabular-nums">{show(d.balance)}</div>
@@ -139,7 +141,7 @@ export function DebtRow({
             <input value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))} inputMode="decimal" className="input mt-1" />
           </label>
           <p className="mt-2 text-sm text-ink-500">
-            {tooMuch ? `${supplier ? "You only owe" : "They only owe"} ${show(canPay)}.` : n === canPay ? "This clears the whole debt." : n > 0 ? `${show(left)} will be left.` : "Type the amount."}
+            {tooMuch ? `${supplier ? "You only owe" : "They only owe"} ${show(canPay)}${discount ? " with the discount" : ""}.` : n === canPay ? `This clears the whole debt.${discount ? ` ${show(discount)} is taken off for paying on time.` : ""}` : n > 0 ? `${show(left)} will be left.` : "Type the amount."}
             {supplier && !tooMuch && n > 0 ? " It counts once they confirm it." : ""}
           </p>
           <Button className="mt-3" loading={busy} disabled={!(n > 0) || tooMuch} onClick={pay}>

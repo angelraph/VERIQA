@@ -4,7 +4,7 @@ import type { LocalAmount } from "./saleLocal";
 
 export const cents = (n: number) => Math.round(n * 100) / 100;
 
-type Owed = Pick<Debt, "amount" | "localCurrency" | "localAmount" | "paid" | "settledAt" | "cancelledAt">;
+type Owed = Pick<Debt, "amount" | "localCurrency" | "localAmount" | "paid" | "settledAt" | "cancelledAt" | "rebate" | "rebatedAt">;
 
 /// What was typed. Null for debts written before that was kept.
 export function debtLocal(d: Pick<Debt, "localCurrency" | "localAmount">): LocalAmount | null {
@@ -17,9 +17,24 @@ export function debtBalance(d: Owed) {
   const local = debtLocal(d);
   const total = cents(local?.amount ?? baseUnitsToUSD(d.amount));
   // Debts marked paid before part payments existed have no payment rows.
-  const paid = d.settledAt ? total : Math.min(total, cents(d.paid));
+  const paid = d.settledAt ? cents(total - (d.rebatedAt ? d.rebate ?? 0 : 0)) : Math.min(total, cents(d.paid));
   const balance = d.settledAt || d.cancelledAt ? 0 : cents(total - paid);
   return { currency: local?.currency ?? "USD", total, paid, balance };
+}
+
+/// The discount for paying on time: still on offer, given, or missed.
+export function rebateOf(d: Pick<Debt, "rebate" | "rebatedAt" | "dueAt" | "settledAt" | "cancelledAt">, now = new Date()) {
+  if (!d.rebate) return null;
+  const open = !d.settledAt && !d.cancelledAt && d.dueAt !== null && now <= d.dueAt;
+  return { amount: d.rebate, state: d.rebatedAt ? ("given" as const) : open ? ("open" as const) : ("missed" as const) };
+}
+
+/// The payment that finishes the debt right now, with the discount if it is
+/// still on time.
+export function toClear(d: Owed & Pick<Debt, "dueAt">, now = new Date()): number {
+  const { balance } = debtBalance(d);
+  const r = rebateOf(d, now);
+  return r?.state === "open" ? cents(balance - r.amount) : balance;
 }
 
 /// What is still owed, shaped like a sale so it can go through typedTotals.
@@ -48,6 +63,8 @@ export function debtView(d: DebtRow) {
     local: debtLocal(d),
     ...debtBalance(d),
     balanceUSD: baseUnitsToUSD(openPart(d).amount),
+    rebate: rebateOf(d),
+    payNow: toClear(d),
     waiting: d.settledAt || d.cancelledAt ? 0 : waitingTotal(d),
     payments: (d.payments ?? []).map((p) => ({
       id: p.id,

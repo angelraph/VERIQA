@@ -12,6 +12,7 @@ export function reminderText(d: DebtRecord, shop: string, link: string, t: (key:
     fill("r.hello", { name: d.customerLabel ?? "", shop, left: formatTyped({ currency: d.currency, amount: d.balance }) }).replace(" ,", ","),
     d.note && fill("r.for", { note: d.note }),
     d.dueAt && fill(isLate(d) ? "r.wasDue" : "r.due", { date: dueDate(d.dueAt) }),
+    d.rebate?.state === "open" && fill("r.off", { amount: formatTyped({ currency: d.currency, amount: d.rebate.amount }) }),
     `${t("r.see")} ${link}`,
   ]
     .filter(Boolean)
@@ -35,13 +36,14 @@ const status = (d: DebtRecord) => (d.cancelledAt ? "Cancelled" : d.settledAt ? "
 
 /// The whole book as a file that opens in Excel or Google Sheets.
 export function debtsCsv(debts: DebtRecord[]): string {
-  const head = ["Type", "Name", "What for", "Currency", "Total", "Paid", "Left", "Waiting to be confirmed", "Status", "Written on", "Pay by", "Confirmed on", "Finished on", "Payments"];
+  const head = ["Type", "Name", "What for", "Currency", "Total", "Discount given", "Paid", "Left", "Waiting to be confirmed", "Status", "Written on", "Pay by", "Confirmed on", "Finished on", "Payments"];
   const rows = debts.map((d) => [
     d.direction === "supplier" ? "I owe" : "They owe me",
     d.customerLabel ?? "",
     d.note,
     d.currency,
     d.total,
+    d.rebate?.state === "given" ? d.rebate.amount : 0,
     d.paid,
     d.balance,
     d.waiting,

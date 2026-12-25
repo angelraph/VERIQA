@@ -334,6 +334,10 @@ export interface DebtRecord {
   waiting: number;
   payments: { id: string; amount: number; at: string; confirmedAt: string | null; state: "confirmed" | "waiting" | "refused" }[];
   dueAt: string | null;
+  /// Taken off if everything else is paid by the due date.
+  rebate: { amount: number; state: "open" | "given" | "missed" } | null;
+  /// What clears the debt today, with the discount if it is still on time.
+  payNow: number;
   disputedAt: string | null;
   cancelAskedBy: "shop" | "customer" | null;
   cancelledAt: string | null;
