@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useIdentity } from "@/lib/identity";
 import { getTestCustomerAccount } from "@/lib/deviceKey";
 import { fetchCustomerReceipts, decodeProfile, type CustomerReceipt } from "@/lib/api";
+import { FriendsIBrought } from "@/components/app/FriendCards";
 import { useMoney, timeAgo } from "@/lib/money";
 import { Card, Empty, TierBadge, Stat, Badge } from "@/components/ui";
 
@@ -40,6 +41,7 @@ export default function MyReceiptsPage() {
         <h1 className="text-2xl font-bold sm:text-3xl">My receipts</h1>
         <p className="mt-1 text-ink-500">Every purchase you confirmed, at any Veriga shop.</p>
       </div>
+      <FriendsIBrought />
       {addresses.length === 0 ? (
         <Empty title="No receipts on this device yet">Confirm a purchase at any Veriga shop, or connect your wallet to see receipts paid in crypto.</Empty>
       ) : (

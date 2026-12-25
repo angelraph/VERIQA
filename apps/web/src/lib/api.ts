@@ -291,6 +291,9 @@ export interface ShopReward {
 }
 export const fetchReward = (id: string) => getJson<{ reward: ShopReward | null }>(`/growth/reward/${encodeURIComponent(id)}`).then((d) => d.reward);
 
+/// What a shop gives for bringing a friend, and how many people it has to thank.
+export const fetchFriendOffer = (id: string) => getJson<{ text: string | null; toThank: number }>(`/growth/friends/${encodeURIComponent(id)}`);
+
 export interface VisitState {
   visits: number;
   reward: ShopReward | null;

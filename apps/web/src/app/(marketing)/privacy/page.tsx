@@ -38,6 +38,11 @@ export default function PrivacyPage() {
           dates and the payments, but not the name the shop typed for them. Anyone who has the private link to a debt can open that one debt, so shops should send it only
           to the person it is about.
         </p>
+        <h2>Bring a friend</h2>
+        <p>
+          If a shop rewards customers who bring a friend, your invite link carries your anonymous address. After your friend&apos;s first purchase, our server keeps both
+          anonymous addresses so the shop knows who to thank. It never learns either person&apos;s name.
+        </p>
         <h2>Error reports and action history</h2>
         <p>
           When a page breaks, your browser sends us the error text and the page address. We remove links, emails, long numbers and quoted text before saving it, and

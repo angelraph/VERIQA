@@ -7,6 +7,7 @@ import { useShop, ShopGate } from "@/components/app/useShop";
 import { ADDR } from "@/lib/config";
 import { encodeProfile } from "@/lib/api";
 import { RewardCard, AlertsCard, BackupCard, StaffCard } from "@/components/app/GrowthCards";
+import { FriendOfferCard } from "@/components/app/FriendCards";
 import { CURRENCIES, useCurrency } from "@/lib/money";
 import { Card, Button, Badge, ErrorText, AddressLink } from "@/components/ui";
 
@@ -132,6 +133,7 @@ function Settings() {
       </Card>
 
       {id.address && <RewardCard shop={id.address} signer={id} />}
+      {id.address && <FriendOfferCard shop={id.address} signer={id} />}
       <AlertsCard signer={id} />
       {id.mode === "device" && <BackupCard />}
       {id.mode === "device" && <StaffCard />}

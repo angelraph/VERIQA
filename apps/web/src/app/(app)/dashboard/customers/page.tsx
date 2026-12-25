@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useShop, ShopGate } from "@/components/app/useShop";
+import { FriendsToThank } from "@/components/app/FriendCards";
 import { useCustomerNames } from "@/lib/customerNames";
 import { useMoney, shorten, timeAgo } from "@/lib/money";
 import { Card, Stat, Empty, Badge, AddressLink } from "@/components/ui";
@@ -79,6 +80,8 @@ function Customers() {
           only. On QIE, each customer is just an anonymous ID, so their shopping stays private.
         </p>
       </div>
+
+      {id.address && <FriendsToThank shop={id.address} signer={id} />}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Customers" value={rows.length} />

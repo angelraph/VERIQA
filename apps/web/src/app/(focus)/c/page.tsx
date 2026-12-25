@@ -6,7 +6,8 @@ import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { decodeOffer, confirmSale, offerSignedByMerchant, needsShopApproval, type SaleOffer } from "@/lib/relay";
 import { getOrCreateDeviceAccount, getDeviceAccount, getOrCreateTestCustomerAccount } from "@/lib/deviceKey";
-import { fetchMerchant, decodeProfile, fetchVisits, fetchReward } from "@/lib/api";
+import { fetchMerchant, decodeProfile, fetchVisits, fetchReward, fetchFriendOffer } from "@/lib/api";
+import { claimFriends, friendLink, rememberFriendSale } from "@/lib/friends";
 import { joinLink, ordinal, rememberReferrer, shareText, siteOrigin } from "@/lib/share";
 import { formatUSD, formatLocal } from "@/lib/money";
 import { Button, Card, ErrorText, TxLink, Badge, Spinner } from "@/components/ui";
@@ -41,6 +42,7 @@ export default function ConfirmSalePage() {
   const signedOk = useQuery({ queryKey: ["offer-sig", offer?.saleRef], queryFn: () => offerSignedByMerchant(offer!), enabled: Boolean(offer && !needsShopApproval(offer)), staleTime: Infinity });
   const merchant = useQuery({ queryKey: ["merchant", offer?.merchant], queryFn: () => fetchMerchant(offer!.merchant), enabled: Boolean(offer) });
   const reward = useQuery({ queryKey: ["reward", offer?.merchant], queryFn: () => fetchReward(offer!.merchant).catch(() => null), enabled: Boolean(offer) });
+  const friend = useQuery({ queryKey: ["friend-offer", offer?.merchant], queryFn: () => fetchFriendOffer(offer!.merchant).catch(() => null), enabled: Boolean(offer) });
   // The new receipt takes a moment to be indexed, so retry until it shows up.
   const visits = useQuery({
     queryKey: ["visits", offer?.merchant, customer, txHash],
@@ -48,6 +50,12 @@ export default function ConfirmSalePage() {
     enabled: Boolean(offer && customer && state === "done"),
     refetchInterval: (q) => ((q.state.data?.visits ?? 0) > 0 || q.state.dataUpdateCount > 40 ? false : 3000),
   });
+
+  // Once the purchase is on record, tell the shop who sent this person.
+  const onRecord = (visits.data?.visits ?? 0) > 0;
+  useEffect(() => {
+    if (onRecord) claimFriends(getDeviceAccount());
+  }, [onRecord]);
 
   if (offer === undefined) {
     return (
@@ -94,6 +102,7 @@ export default function ConfirmSalePage() {
       sessionStorage.setItem(sentKey, "1");
     } catch {}
     setState("sending");
+    if (!asTestCustomer) rememberFriendSale(offer!.merchant, offer!.saleRef);
     try {
       const sent = await confirmSale(customerAcct, offer!);
       setTxHash(sent.txHash);
@@ -150,12 +159,25 @@ export default function ConfirmSalePage() {
         <Link href="/me/receipts" className="block rounded-full bg-ink-900 py-3.5 text-center font-semibold text-white">
           {t("c.seeReceipts")}
         </Link>
-        <button
-          onClick={() => shareText(t("c.shareText").replace("{shop}", shop), shopLink)}
-          className="flex w-full items-center justify-center gap-2 rounded-full bg-[#25D366] py-3.5 font-semibold text-white"
-        >
-          <WhatsAppIcon /> {t("c.share")}
-        </button>
+        {friend.data?.text && customer && !samePhone ? (
+          <Card className="text-center">
+            <div className="font-bold">🎁 {t("f.invite").replace("{reward}", friend.data.text)}</div>
+            <p className="mt-1 text-sm text-ink-500">{t("f.how")}</p>
+            <button
+              onClick={() => shareText(t("f.text").replace("{shop}", shop), friendLink(merchant.data?.qieName ?? offer.merchant, customer))}
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-[#25D366] py-3.5 font-semibold text-white"
+            >
+              <WhatsAppIcon /> {t("f.send")}
+            </button>
+          </Card>
+        ) : (
+          <button
+            onClick={() => shareText(t("c.shareText").replace("{shop}", shop), shopLink)}
+            className="flex w-full items-center justify-center gap-2 rounded-full bg-[#25D366] py-3.5 font-semibold text-white"
+          >
+            <WhatsAppIcon /> {t("c.share")}
+          </button>
+        )}
 
         <Card className="bg-gradient-to-br from-violet-50 to-white">
           <div className="text-lg font-bold">{t("c.ownShop")}</div>

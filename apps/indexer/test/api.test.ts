@@ -335,6 +335,55 @@ describe("growth endpoints", () => {
     expect(list.body.debts.map((d: { id: string }) => d.id)).toEqual(expect.arrayContaining([mistake, agreed])); // still in the history
   });
 
+  describe("bring a friend", () => {
+    const keys = { ada: `0x${"a1".repeat(32)}`, ben: `0x${"b2".repeat(32)}`, cee: `0x${"c3".repeat(32)}` } as const;
+    const wallet = async (k: `0x${string}`) => (await import("viem/accounts")).privateKeyToAccount(k).address;
+    let n = 0;
+    const buy = async (key: `0x${string}`, ref: string, minutesAgo: number) =>
+      db.payment.create({ data: { receiptId: `friend${n++}`, merchantWallet: shop, payer: await wallet(key), amount: "1000000", invoiceRef: ref, timestamp: new Date(Date.now() - minutesAgo * 60_000), txHash: `0xf${n}`, blockNumber: "300", tier: 1, method: 2 } });
+    const send = async (key: `0x${string}`, path: string, action: string, payload: object) => request(app).post(`/api/growth/friends${path}`).send(await signed(key, action, payload));
+    const claim = async (key: `0x${string}`, from: `0x${string}`, saleRef: string) => send(key, "/claim", "friend.claim", { merchant: shop, from: await wallet(from), saleRef });
+
+    it("counts a friend once, after a real first purchase, and the shop decides", async () => {
+      await buy(keys.ada, "0xada1", 60);
+      expect((await claim(keys.ben, keys.ada, "0xben1")).status).toBe(409); // no reward offered yet
+      expect((await send(keys.ben, "", "friend.set", { text: "Free drink" })).status).toBe(403);
+      expect((await send(shopKey, "", "friend.set", { text: "Free drink" })).body.text).toBe("Free drink");
+
+      expect((await claim(keys.ben, keys.ada, "0xben1")).status).toBe(404); // nothing bought yet
+      await buy(keys.ben, "0xBEN1", 30);
+      expect((await claim(keys.ben, keys.ben, "0xben1")).status).toBe(400); // yourself
+      expect((await claim(keys.ben, shopKey, "0xben1")).status).toBe(400); // the shop
+      expect((await claim(keys.ben, keys.cee, "0xben1")).status).toBe(409); // not a customer
+      const both = await Promise.all([claim(keys.ben, keys.ada, "0xben1"), claim(keys.ben, keys.ada, "0xben1")]);
+      expect(both.map((r) => r.status)).toEqual([200, 200]);
+      expect((await claim(keys.ada, keys.ben, "0xada1")).status).toBe(409); // Ada was here before Ben
+      await buy(keys.ben, "0xben2", 5);
+      await buy(keys.cee, "0xcee1", 20);
+      expect((await claim(keys.ben, keys.cee, "0xben2")).status).toBe(409); // already brought
+
+      expect((await request(app).get(`/api/growth/friends/${shop}`)).body).toEqual({ text: "Free drink", toThank: 1 });
+      expect((await send(keys.ben, "/list", "friends.list", {})).body.invites).toEqual([]);
+      await send(shopKey, "", "friend.set", { text: "Something smaller" });
+      const [one] = (await send(shopKey, "/list", "friends.list", {})).body.invites;
+      expect(one).toMatchObject({ inviter: await wallet(keys.ada), friend: await wallet(keys.ben), text: "Free drink" }); // what was promised
+
+      expect((await send(keys.ada, "/answer", "friend.answer", { id: one.id, give: true })).status).toBe(404);
+      expect((await send(shopKey, "/answer", "friend.answer", { id: one.id, give: true })).status).toBe(200);
+      expect((await send(shopKey, "/answer", "friend.answer", { id: one.id, give: true })).status).toBe(200); // a retry
+      expect((await send(shopKey, "/answer", "friend.answer", { id: one.id, give: false })).status).toBe(409);
+      expect((await request(app).get(`/api/growth/friends/${shop}`)).body.toThank).toBe(0);
+      expect((await send(keys.ada, "/mine", "invites.list", {})).body.invites).toEqual([{ id: one.id, shop: "Ada Fabrics", text: "Free drink", given: true }]);
+    });
+
+    it("doesn't count someone who already buys there", async () => {
+      const dee = `0x${"d4".repeat(32)}` as const;
+      await buy(dee, "0xdee1", 10);
+      await buy(dee, "0xdee2", 1);
+      expect((await claim(dee, keys.ada, "0xdee2")).status).toBe(409);
+    });
+  });
+
   describe("a discount for paying on time", () => {
     const dollars = (n: number) => ({ amount: String(n * 1e6), local: { currency: "USD", amount: n } });
     const soon = () => new Date(Date.now() + 3 * 86_400_000).toISOString();

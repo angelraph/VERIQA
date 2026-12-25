@@ -121,6 +121,31 @@ model ShopReward {
   updatedAt      DateTime @updatedAt
 }
 
+/// What a shop gives a customer who brings a friend. Off when there is no row.
+model FriendReward {
+  merchantWallet String   @id
+  text           String
+  updatedAt      DateTime @updatedAt
+}
+
+/// A friend's first confirmed purchase at a shop, and who sent them. One per
+/// friend per shop. The shop decides whether to give the reward.
+model FriendInvite {
+  /// merchant:friend, in lower case
+  id             String    @id
+  merchantWallet String
+  inviter        String
+  friend         String
+  /// What was promised at the time, so changing the offer doesn't change it.
+  text           String
+  createdAt      DateTime  @default(now())
+  rewardedAt     DateTime?
+  declinedAt     DateTime?
+
+  @@index([merchantWallet])
+  @@index([inviter])
+}
+
 /// Debt book, both ways: a sale a customer will pay later, or goods the shop
 /// took from a supplier. The shop signs it and the other side can co-sign it
 /// from their phone. "customer" fields hold the other side in both cases.

@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useReadContract } from "wagmi";
 import { keccak256, toBytes } from "viem";
 import { trustScoreOracleAbi } from "@veriga/shared";
 import { ADDR } from "@/lib/config";
-import { fetchMerchant, fetchMerchantSales, fetchMerchantAdvances, fetchScoreHistory, fetchScoreProof, decodeProfile, statementUrl, fetchReward, milestonesReached, type ScoreBreakdown } from "@/lib/api";
+import { fetchMerchant, fetchMerchantSales, fetchMerchantAdvances, fetchScoreHistory, fetchScoreProof, decodeProfile, statementUrl, fetchReward, fetchFriendOffer, milestonesReached, type ScoreBreakdown } from "@/lib/api";
+import { rememberFriend } from "@/lib/friends";
 import { shareText, siteOrigin } from "@/lib/share";
 import { WhatsAppButton } from "@/components/WhatsAppIcon";
 import { formatUSD, useMoney, shorten, timeAgo } from "@/lib/money";
@@ -36,6 +37,13 @@ export default function MerchantProfilePage({ params }: { params: { id: string }
   const history = useQuery({ queryKey: ["history", id], queryFn: () => fetchScoreHistory(id), enabled: Boolean(merchant.data) });
   const reward = useQuery({ queryKey: ["reward", id], queryFn: () => fetchReward(id).catch(() => null), enabled: Boolean(merchant.data) });
 
+  const friend = useQuery({ queryKey: ["friend-offer", id], queryFn: () => fetchFriendOffer(id).catch(() => null), enabled: Boolean(merchant.data) });
+  const [sentByFriend, setSentByFriend] = useState(false);
+  const shopWallet = merchant.data?.wallet;
+  useEffect(() => {
+    if (shopWallet) setSentByFriend(rememberFriend(shopWallet, new URLSearchParams(window.location.search).get("friend")));
+  }, [shopWallet]);
+
   if (merchant.isLoading) {
     return (
       <div className="container-page py-24">
@@ -59,6 +67,11 @@ export default function MerchantProfilePage({ params }: { params: { id: string }
 
   return (
     <div className="container-page space-y-5 py-10 sm:py-14">
+      {sentByFriend && friend.data?.text && (
+        <div className="rounded-2xl bg-amber-50 p-4 text-sm font-medium text-amber-900 ring-1 ring-amber-200">
+          A friend sent you to {profile.name}. Buy there for the first time, confirm it on this phone, and the shop thanks your friend with: {friend.data.text}.
+        </div>
+      )}
       <Reveal>
         <div className="surface overflow-hidden">
           <div className="h-24 bg-brand opacity-90" />

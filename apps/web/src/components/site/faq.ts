@@ -28,7 +28,7 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     group: "Trust and data",
     q: "Who can see my sales?",
-    a: "Receipts live on the public QIE blockchain, which is what lets lenders verify them without trusting us. Customers appear only as anonymous addresses. Receipts never hold a customer's name or phone number. If a shop uses the debt book, the name it types is saved privately for that shop, never on the blockchain.",
+    a: "Receipts live on the public QIE blockchain, which is what lets lenders verify them without trusting us. Customers appear only as anonymous addresses. Receipts never hold a customer's name or phone number. If a shop uses the debt book, the name it types is saved privately for that shop, never on the blockchain. You choose what goes in your shop profile.",
   },
   {
     group: "Getting started",
