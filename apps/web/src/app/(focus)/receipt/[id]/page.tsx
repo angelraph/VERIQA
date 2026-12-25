@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { fetchReceipt, decodeProfile } from "@/lib/api";
-import { formatLocal, formatUSD, useMoney } from "@/lib/money";
+import { formatTyped, formatUSD, useMoney } from "@/lib/money";
 import { explorerAddress } from "@veriga/shared";
 import { Card, TxLink, Badge, Empty } from "@/components/ui";
 import { LogoMark } from "@/components/brand/Logo";
@@ -53,7 +53,7 @@ export default function ReceiptPage({ params }: { params: { id: string } }) {
             <div className="text-sm text-ink-500">Amount</div>
             <div className="mt-1 font-display text-5xl font-bold">{formatUSD(d.amountUSD)}</div>
             {d.local ? (
-              <div className="mt-1 text-sm text-ink-500">{formatLocal(d.local.amount, d.local.currency)} on the day of the sale</div>
+              <div className="mt-1 text-sm text-ink-500">{formatTyped(d.local)} on the day of the sale</div>
             ) : (
               money.currency !== "USD" && money.rateReady && <div className="mt-1 text-sm text-ink-500">about {money.show(d.amountUSD)} at today&apos;s rate</div>
             )}

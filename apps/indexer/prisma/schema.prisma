@@ -130,6 +130,9 @@ model Debt {
   /// Set once the customer co-signs from their phone.
   customerWallet  String?
   amount          String // QUSDC base units, like Payment.amount
+  /// What the shop typed, in the currency it typed. This is what is owed.
+  localCurrency   String?
+  localAmount     Float?
   note            String    @default("")
   merchantSig     String
   customerSig     String?

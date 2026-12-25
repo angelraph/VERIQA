@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { fetchDebt } from "@/lib/api";
 import { postAction } from "@/lib/appActions";
 import { getOrCreateDeviceAccount } from "@/lib/deviceKey";
-import { formatUSD } from "@/lib/money";
+import { formatTyped, formatUSD } from "@/lib/money";
 import { joinLink, rememberReferrer } from "@/lib/share";
 import { useLang } from "@/lib/i18n";
 import { Button, Card, ErrorText, Spinner } from "@/components/ui";
@@ -67,7 +67,7 @@ export default function ConfirmDebtPage() {
       </div>
       <Card className="text-center">
         <div className="text-sm text-ink-500">{shop}</div>
-        <div className="mt-4 font-display text-5xl font-extrabold tabular-nums">{formatUSD(debt.amountUSD)}</div>
+        <div className="mt-4 font-display text-5xl font-extrabold tabular-nums">{debt.local ? formatTyped(debt.local) : formatUSD(debt.amountUSD)}</div>
         {debt.note && <div className="mt-2 text-ink-600">{debt.note}</div>}
         {debt.settledAt ? (
           <div className="mt-6 rounded-2xl bg-mint-50 p-4 font-semibold text-mint-700">{t("d.paid")}</div>

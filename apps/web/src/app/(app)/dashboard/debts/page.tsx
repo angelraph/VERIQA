@@ -7,7 +7,7 @@ import { useShop, ShopGate } from "@/components/app/useShop";
 import { postAction, randomId, signAction } from "@/lib/appActions";
 import { API_BASE } from "@/lib/config";
 import type { DebtRecord } from "@/lib/api";
-import { useMoney, useFx, useCurrency, timeAgo } from "@/lib/money";
+import { useMoney, useFx, useCurrency, formatTyped, timeAgo } from "@/lib/money";
 import { shareText, siteOrigin } from "@/lib/share";
 import { Card, Button, ErrorText, Badge } from "@/components/ui";
 import { WhatsAppButton } from "@/components/WhatsAppIcon";
@@ -27,7 +27,8 @@ function Debts() {
   const money = useMoney();
   const fx = useFx();
   const [currency] = useCurrency();
-  const fmt = money.show;
+  // What is owed never changes: it stays in the currency it was written in.
+  const fmt = (d: DebtRecord) => (d.local ? formatTyped(d.local) : money.show(d.amountUSD));
 
   const list = useQuery({
     queryKey: ["debts", id.address],
@@ -48,7 +49,7 @@ function Debts() {
   const [error, setError] = useState<unknown>(null);
   const [justMade, setJustMade] = useState<DebtRecord | null>(null);
 
-  // The shop types in its own currency; the record is kept in US dollars like sales.
+  // The typed amount is what is owed. The dollar value is kept beside it.
   const rate = currency === "USD" ? 1 : fx.data?.rates?.[currency];
   const usd = rate ? Number(amount) / rate : NaN;
 
@@ -61,6 +62,7 @@ function Debts() {
       const { debt } = await postAction<{ debt: DebtRecord }>("/growth/debts", id, "debt.create", {
         id: randomId(),
         amount: units.toString(),
+        local: { currency, amount: Number(amount) },
         customerLabel: who.trim(),
         note: note.trim(),
       });
@@ -91,7 +93,7 @@ function Debts() {
 
   const open = (list.data ?? []).filter((d) => !d.settledAt);
   const paid = (list.data ?? []).filter((d) => d.settledAt);
-  const owed = open.reduce((s, d) => s + d.amountUSD, 0);
+  const owed = open.reduce((s, d) => s + money.of(d), 0);
 
   return (
     <div className="max-w-3xl space-y-5">
@@ -102,7 +104,7 @@ function Debts() {
 
       <Card className="bg-brand-soft">
         <div className="text-sm text-ink-500">Still owed to you</div>
-        <div className="mt-1 font-display text-4xl font-extrabold tabular-nums">{fmt(owed)}</div>
+        <div className="mt-1 font-display text-4xl font-extrabold tabular-nums">{money.label(owed)}</div>
         <div className="mt-1 text-sm text-ink-600">
           {open.length} {open.length === 1 ? "person" : "people"}
         </div>
@@ -138,7 +140,7 @@ function Debts() {
               <WhatsAppButton
                 className="mt-3"
                 onClick={() =>
-                  shareText(`${m.profile.name}: please confirm you owe ${fmt(justMade.amountUSD)}${justMade.note ? ` for ${justMade.note}` : ""}. One tap, no app needed:`, debtLink(justMade.id))
+                  shareText(`${m.profile.name}: please confirm you owe ${fmt(justMade)}${justMade.note ? ` for ${justMade.note}` : ""}. One tap, no app needed:`, debtLink(justMade.id))
                 }
               >
                 Send to customer
@@ -169,9 +171,9 @@ function Debts() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="font-semibold tabular-nums">{fmt(d.amountUSD)}</span>
+                  <span className="font-semibold tabular-nums">{fmt(d)}</span>
                   {!d.confirmedAt && (
-                    <button className="text-xs text-violet-700 underline" onClick={() => shareText(`Please confirm you owe ${fmt(d.amountUSD)} at ${m.profile.name}:`, debtLink(d.id))}>
+                    <button className="text-xs text-violet-700 underline" onClick={() => shareText(`Please confirm you owe ${fmt(d)} at ${m.profile.name}:`, debtLink(d.id))}>
                       Resend
                     </button>
                   )}
@@ -196,7 +198,7 @@ function Debts() {
                   {d.note ? `, ${d.note}` : ""}
                 </span>
                 <span className="tabular-nums">
-                  {fmt(d.amountUSD)}, {timeAgo(d.settledAt!)}
+                  {fmt(d)}, {timeAgo(d.settledAt!)}
                 </span>
               </li>
             ))}

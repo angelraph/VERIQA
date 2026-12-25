@@ -266,6 +266,26 @@ describe("growth endpoints", () => {
     expect(settled.body.debt.settledAt).toBeTruthy();
   });
 
+  it("keeps a debt at the amount the shop typed, in naira or dollars", async () => {
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ result: "success", rates: { USD: 1, NGN: 1400 } })));
+    const rate = (await request(app).get("/api/fx")).body.rates.NGN as number;
+    const naira = { currency: "NGN", amount: 10_000 };
+    const dollars = { currency: "USD", amount: 10 };
+    const create = async (id: string, usd: number, local: unknown) =>
+      request(app).post("/api/growth/debts").send(await signed(shopKey, "debt.create", { id, amount: String(Math.round(usd * 1e6)), customerLabel: "Ngozi", local }));
+    const [n, u, wrong] = ["c1", "c2", "c3"].map((x) => x.repeat(16));
+    expect((await create(n, 10_000 / rate, naira)).body.debt.local).toEqual(naira);
+    expect((await create(u, 10, dollars)).body.debt.local).toEqual(dollars);
+    expect((await create(wrong, 10, { currency: "NGN", amount: 5 })).body.debt.local).toBeNull();
+    vi.unstubAllGlobals();
+
+    expect((await request(app).get(`/api/growth/debts/${n}`)).body.debt.local).toEqual(naira); // the customer sees the same
+    const { owed } = (await request(app).get(`/api/growth/today/${shop}?tz=0`)).body;
+    expect(owed.count).toBe(3);
+    expect(owed.typed.NGN.amount).toBe(10_000);
+    expect(owed.typed.USD.amount).toBe(10);
+  });
+
   it("keeps sale alerts off until push keys are configured", async () => {
     const res = await request(app).get("/api/growth/push/key");
     expect(res.body.enabled).toBe(false);

@@ -26,6 +26,15 @@ export function checkLocalAmount(raw: unknown, units: bigint, rates: Record<stri
   return { currency, amount: Math.round(amount * 100) / 100 };
 }
 
+/// A debt stays in the currency it was written in, dollars included, so
+/// ₦10,000 owed is still ₦10,000 (and $10 still $10) when it is paid.
+export function checkDebtAmount(raw: unknown, units: bigint, rates: Record<string, number>): LocalAmount | null {
+  const typed = raw as Partial<LocalAmount> | null | undefined;
+  if (typed?.currency !== "USD") return checkLocalAmount(raw, units, rates);
+  const usd = Number(units) / 1e6;
+  return typeof typed.amount === "number" && Math.abs(typed.amount - usd) < 0.005 ? { currency: "USD", amount: Math.round(usd * 100) / 100 } : null;
+}
+
 const key = (merchant: string, saleRef: string) => `${merchant}:${saleRef}`.toLowerCase();
 
 /// Never throws: a sale must go through even when this can't be saved.

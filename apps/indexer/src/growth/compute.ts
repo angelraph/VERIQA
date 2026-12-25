@@ -20,7 +20,7 @@ export function localDayStart(at: Date, tzOffsetMinutes: number): number {
 
 /// Totals of what was typed, per currency, with the dollars those sales cover.
 /// The rest of the day's dollars can then be converted at today's rate.
-function typedTotals(sales: SaleLite[]) {
+export function typedTotals(sales: Pick<SaleLite, "amount" | "local">[]) {
   const by: Record<string, { amount: number; usd: number }> = {};
   for (const s of sales) {
     if (!s.local) continue;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkLocalAmount, localLabel } from "../src/growth/saleLocal";
+import { checkDebtAmount, checkLocalAmount, localLabel } from "../src/growth/saleLocal";
 import { computeToday } from "../src/growth/compute";
 
 const rates = { USD: 1, NGN: 1400, GHS: 12 };
@@ -20,6 +20,13 @@ describe("typed local amounts", () => {
     for (const raw of [undefined, null, "NGN", {}, { currency: "USD", amount: 5 }, { currency: "XXX", amount: 5 }, { currency: "toString", amount: 5 }, { currency: "NGN", amount: "7000" }, { currency: "NGN", amount: NaN }, { currency: "NGN", amount: -7000 }]) {
       expect(checkLocalAmount(raw, units(5), rates)).toBeNull();
     }
+  });
+
+  it("keeps a debt in the currency it was written in, dollars too", () => {
+    expect(checkDebtAmount({ currency: "NGN", amount: 10_000 }, units(10_000 / 1400), rates)).toEqual({ currency: "NGN", amount: 10_000 });
+    expect(checkDebtAmount({ currency: "USD", amount: 10 }, units(10), {})).toEqual({ currency: "USD", amount: 10 });
+    expect(checkDebtAmount({ currency: "USD", amount: 12 }, units(10), rates)).toBeNull();
+    expect(checkDebtAmount(undefined, units(10), rates)).toBeNull();
   });
 
   it("writes alerts the way shops write prices", () => {

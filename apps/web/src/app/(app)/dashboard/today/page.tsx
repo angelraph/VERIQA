@@ -30,10 +30,8 @@ function Today() {
   const money = useMoney();
   const q = useQuery({ queryKey: ["today", id.address], queryFn: () => fetchToday(id.address!), enabled: Boolean(id.address), refetchInterval: 20_000 });
   const d = q.data;
-  const fmt = money.show;
-  // Sales typed in the chosen currency count exactly; the rest is converted.
-  const typed = d?.today.typed?.[money.currency];
-  const taken = d ? (typed ? money.label(money.of({ amountUSD: typed.usd, local: { currency: money.currency, amount: typed.amount } }) + money.of({ amountUSD: Math.max(0, d.today.volumeUSD - typed.usd) })) : fmt(d.today.volumeUSD)) : "";
+  const taken = d ? money.total(d.today.volumeUSD, d.today.typed) : "";
+  const owed = d ? money.total(d.owed.amountUSD, d.owed.typed) : "";
   const change = d && d.yesterday.volumeUSD > 0 ? Math.round(((d.today.volumeUSD - d.yesterday.volumeUSD) / d.yesterday.volumeUSD) * 100) : null;
 
   function share() {
@@ -43,7 +41,7 @@ function Today() {
       `🧾 ${d.today.sales} sale${d.today.sales === 1 ? "" : "s"}, ${taken}`,
       `🙋 ${d.today.customers} customer${d.today.customers === 1 ? "" : "s"} (${d.today.newCustomers} new)`,
       d.today.bestHour !== null ? `⏰ Busiest around ${hourLabel(d.today.bestHour)}` : null,
-      d.owed.count ? `📒 ${d.owed.count} still owe ${fmt(d.owed.amountUSD)}` : null,
+      d.owed.count ? `📒 ${d.owed.count} still owe ${owed}` : null,
       `Every sale is confirmed by the customer and saved on QIE.`,
     ].filter(Boolean);
     shareText(lines.join("\n"), `${siteOrigin()}/m/${m.qieName ?? id.address}`);
@@ -80,7 +78,7 @@ function Today() {
         <Tile label="New faces" value={d?.today.newCustomers} />
         <Tile label="Busiest hour" value={d ? (d.today.bestHour !== null ? hourLabel(d.today.bestHour) : "None yet") : undefined} />
         <Link href="/dashboard/debts" className="block">
-          <Tile label="Still owed" value={d ? (d.owed.count ? fmt(d.owed.amountUSD) : "Nothing") : undefined} hint={d?.owed.count ? `${d.owed.count} people` : undefined} />
+          <Tile label="Still owed" value={d ? (d.owed.count ? owed : "Nothing") : undefined} hint={d?.owed.count ? `${d.owed.count} people` : undefined} />
         </Link>
       </div>
 

@@ -272,7 +272,7 @@ export interface TodaySummary {
   today: { sales: number; volumeUSD: number; typed?: Record<string, { amount: number; usd: number }>; customers: number; newCustomers: number; bestHour: number | null };
   yesterday: { sales: number; volumeUSD: number };
   week: { date: string; sales: number; volumeUSD: number }[];
-  owed: { count: number; amountUSD: number };
+  owed: { count: number; amountUSD: number; typed?: Record<string, { amount: number; usd: number }> };
 }
 export const fetchToday = (id: string) =>
   getJson<TodaySummary>(`/growth/today/${encodeURIComponent(id)}?tz=${new Date().getTimezoneOffset()}`);
@@ -317,6 +317,7 @@ export interface DebtRecord {
   customerLabel?: string;
   customerWallet: string | null;
   amountUSD: number;
+  local?: LocalAmount | null;
   note: string;
   createdAt: string;
   confirmedAt: string | null;

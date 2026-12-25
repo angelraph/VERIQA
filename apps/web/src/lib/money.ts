@@ -104,6 +104,13 @@ export function formatLocal(n: number, code: string): string {
   return `${symbolFor(code)}${n.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
 }
 
+/// An amount exactly as it was typed, kobo and cents included.
+export function formatTyped({ currency, amount }: { currency: string; amount: number }): string {
+  if (currency === "USD") return formatUSD(amount);
+  const decimals = Number.isInteger(amount) ? 0 : 2;
+  return `${symbolFor(currency)}${amount.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
+}
+
 /// USD amount -> "₦15,400 ($10.00)" when a local currency is chosen.
 export function useMoney() {
   const [currency, setCurrency] = useCurrency();
@@ -122,8 +129,15 @@ export function useMoney() {
     return s.local?.currency === currency ? s.local.amount : s.amountUSD * rate;
   };
   const label = (n: number) => (currency === "USD" || !rate ? formatUSD(n) : formatLocal(n, currency));
+  /// A server total in the chosen currency: amounts typed in it count exactly,
+  /// the rest of the dollars are converted.
+  const total = (usd: number, typed?: Record<string, { amount: number; usd: number }>) => {
+    const t = typed?.[currency];
+    if (!t || currency === "USD" || !rate) return show(usd);
+    return label(t.amount + Math.max(0, usd - t.usd) * rate);
+  };
   const toUSD = (local: number) => (rate ? local / rate : undefined);
-  return { currency, setCurrency, rate, rateReady: Boolean(rate), fmt, show, of, label, toUSD, fxUpdatedAt: fx.data?.updatedAt ?? null };
+  return { currency, setCurrency, rate, rateReady: Boolean(rate), fmt, show, of, label, total, toUSD, fxUpdatedAt: fx.data?.updatedAt ?? null };
 }
 
 export function shorten(addr: string): string {
