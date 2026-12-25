@@ -1,9 +1,11 @@
 import { baseUnitsToUSD } from "../trust/deriveInputs";
+import type { LocalAmount } from "./saleLocal";
 
 export interface SaleLite {
   payer: string;
   amount: string;
   timestamp: Date;
+  local?: LocalAmount | null;
 }
 
 const DAY = 86_400_000;
@@ -14,6 +16,19 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 export function localDayStart(at: Date, tzOffsetMinutes: number): number {
   const shifted = at.getTime() - tzOffsetMinutes * 60_000;
   return Math.floor(shifted / DAY) * DAY + tzOffsetMinutes * 60_000;
+}
+
+/// Totals of what was typed, per currency, with the dollars those sales cover.
+/// The rest of the day's dollars can then be converted at today's rate.
+function typedTotals(sales: SaleLite[]) {
+  const by: Record<string, { amount: number; usd: number }> = {};
+  for (const s of sales) {
+    if (!s.local) continue;
+    const t = (by[s.local.currency] ??= { amount: 0, usd: 0 });
+    t.amount += s.local.amount;
+    t.usd += baseUnitsToUSD(s.amount);
+  }
+  return Object.keys(by).length ? by : undefined;
 }
 
 /// What a shop owner wants to see at a glance: today against yesterday, who
@@ -44,6 +59,7 @@ export function computeToday(sales: SaleLite[], tzOffsetMinutes: number, now = n
     today: {
       sales: today.length,
       volumeUSD: sum(today),
+      typed: typedTotals(today),
       customers: customers.size,
       newCustomers: [...customers].filter((c) => !before.has(c)).length,
       bestHour,

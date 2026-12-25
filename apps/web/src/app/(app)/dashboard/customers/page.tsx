@@ -45,14 +45,15 @@ function Customers() {
       const r = by.get(k) ?? { id: s.payer, visits: 0, visitsYear: 0, total: 0, first: t, last: t, crypto: 0 };
       r.visits += 1;
       if (t >= yearAgo) r.visitsYear += 1;
-      r.total += s.amountUSD;
+      r.total += money.of(s);
       r.first = Math.min(r.first, t);
       r.last = Math.max(r.last, t);
       if (s.tier === "settled") r.crypto += 1;
       by.set(k, r);
     }
     return [...by.values()];
-  }, [sales]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sales, money.currency, money.rate]);
 
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -147,7 +148,7 @@ function Customers() {
                       <div className="text-xs text-ink-500">{r.visits === 1 ? "purchase" : "purchases"}</div>
                     </div>
                     <div>
-                      <div className="text-lg font-bold tabular-nums">{money.show(r.total)}</div>
+                      <div className="text-lg font-bold tabular-nums">{money.label(r.total)}</div>
                       <div className="text-xs text-ink-500">spent</div>
                     </div>
                   </div>

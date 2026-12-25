@@ -28,7 +28,6 @@ function within(list: SaleRecord[], fromMsAgo: number, toMsAgo = 0) {
     return t >= now - fromMsAgo && t < now - toMsAgo;
   });
 }
-const sum = (xs: SaleRecord[]) => xs.reduce((a, s) => a + s.amountUSD, 0);
 const pct = (a: number, b: number) => (b === 0 ? (a > 0 ? 100 : 0) : ((a - b) / b) * 100);
 
 export default function DashboardPage() {
@@ -44,6 +43,7 @@ function Overview() {
   const { nameOf } = useCustomerNames(id.address);
   const money = useMoney();
   const [range, setRange] = useState<7 | 30>(30);
+  const sum = (xs: SaleRecord[]) => xs.reduce((a, s) => a + money.of(s), 0);
 
   const today = useMemo(() => {
     const start = new Date();
@@ -75,9 +75,10 @@ function Overview() {
 
   const top = useMemo(() => {
     const by = new Map<string, number>();
-    for (const s of sales) by.set(s.payer.toLowerCase(), (by.get(s.payer.toLowerCase()) ?? 0) + s.amountUSD);
+    for (const s of sales) by.set(s.payer.toLowerCase(), (by.get(s.payer.toLowerCase()) ?? 0) + money.of(s));
     return [...by.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
-  }, [sales]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sales, money.currency, money.rate]);
 
   const b = m.indexed?.scoreBreakdown;
   // "Amaka's shop" greets as "Amaka", not "Amaka's". A name that starts with
@@ -94,7 +95,7 @@ function Overview() {
             <p className="mt-1 text-ink-500">
               {today.length ? (
                 <>
-                  You&apos;ve taken <span className="font-semibold text-ink-900">{money.show(sum(today))}</span> today across {today.length} sale{today.length > 1 ? "s" : ""}.
+                  You&apos;ve taken <span className="font-semibold text-ink-900">{money.label(sum(today))}</span> today across {today.length} sale{today.length > 1 ? "s" : ""}.
                 </>
               ) : (
                 "No sales yet today. Your first one is a tap away."
@@ -134,7 +135,7 @@ function Overview() {
             <div>
               <div className="text-sm text-ink-500">Sales, last {range} days</div>
               <div className="mt-1 font-display text-4xl font-bold">
-                <span className="tabular-nums">{money.show(sum(cur))}</span>
+                <span className="tabular-nums">{money.label(sum(cur))}</span>
               </div>
               <div className="mt-1 flex gap-3 text-xs">
                 <span className={pct(sum(cur), sum(prev)) >= 0 ? "text-mint-600" : "text-rose-600"}>
@@ -152,7 +153,7 @@ function Overview() {
             </div>
           </div>
           <div className="mt-6">
-            <AreaChart points={series} format={money.show} />
+            <AreaChart points={series} format={money.label} />
           </div>
         </Card>
 
@@ -185,7 +186,7 @@ function Overview() {
 
       <BackupNudge sales={sales.length} isDevice={id.mode === "device"} />
       <QuietShopNudge sales={sales} name={m.profile.name} />
-      <WeeklyInsight id={id.address!} />
+      <WeeklyInsight id={id.address!} thisWeek={money.label(sum(thisWeek))} lastWeek={money.label(sum(lastWeek))} />
       <ReferralCard shop={id.address!} name={m.profile.name} />
       <YourMoney />
 
@@ -195,11 +196,11 @@ function Overview() {
           <span className="text-xs text-ink-500">This week vs last week</span>
         </div>
         <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-5 md:grid-cols-3 lg:grid-cols-5">
-          <Metric label="Net sales" value={money.show(sum(thisWeek))} change={pct(sum(thisWeek), sum(lastWeek))} />
+          <Metric label="Net sales" value={money.label(sum(thisWeek))} change={pct(sum(thisWeek), sum(lastWeek))} />
           <Metric label="Sales" value={String(thisWeek.length)} change={pct(thisWeek.length, lastWeek.length)} />
           <Metric
             label="Average sale"
-            value={money.show(thisWeek.length ? sum(thisWeek) / thisWeek.length : 0)}
+            value={money.label(thisWeek.length ? sum(thisWeek) / thisWeek.length : 0)}
             change={pct(thisWeek.length ? sum(thisWeek) / thisWeek.length : 0, lastWeek.length ? sum(lastWeek) / lastWeek.length : 0)}
           />
           <Metric label="New customers" value={String(newCustomers)} />
@@ -239,7 +240,7 @@ function Overview() {
                     <span className="grid h-6 w-6 place-items-center rounded-full bg-violet-50 text-[11px] font-semibold text-violet-700">{i + 1}</span>
                     {nameOf(c) ? <span className="font-medium text-ink-800">{nameOf(c)}</span> : <span className="font-mono text-xs text-ink-500">{shorten(c)}</span>}
                   </span>
-                  <span className="font-semibold tabular-nums">{money.show(v)}</span>
+                  <span className="font-semibold tabular-nums">{money.label(v)}</span>
                 </div>
               ))}
             </div>
@@ -266,7 +267,7 @@ function Overview() {
                     {nameOf(s.payer) ? <span className="truncate text-sm font-medium text-ink-800">{nameOf(s.payer)}</span> : <span className="hidden font-mono text-xs text-ink-500 sm:inline">{shorten(s.payer)}</span>}
                   </div>
                   <div className="text-right">
-                    <div className="font-semibold tabular-nums">{money.show(s.amountUSD)}</div>
+                    <div className="font-semibold tabular-nums">{money.label(money.of(s))}</div>
                     <div className="text-xs text-ink-500">
                       {timeAgo(s.timestamp)}
                       {s.repaidToPoolUSD > 0 && `, ${money.show(s.repaidToPoolUSD)} to your advance`}
@@ -289,7 +290,7 @@ function Overview() {
   );
 }
 
-function WeeklyInsight({ id }: { id: string }) {
+function WeeklyInsight({ id, thisWeek, lastWeek }: { id: string; thisWeek: string; lastWeek: string }) {
   const money = useMoney();
   const q = useQuery({ queryKey: ["insight", id], queryFn: () => fetchLiveInsight(id), refetchInterval: 120_000 });
   if (!q.data) return null;
@@ -303,14 +304,14 @@ function WeeklyInsight({ id }: { id: string }) {
             {q.data.sentences.map((line) => (
               <li key={line} className="flex gap-2">
                 <span className="text-violet-600">•</span>
-                {line.replace(/\$(\d+(?:\.\d+)?)/g, (_, n) => money.show(Number(n)))}
+                {line.replace(/\$(\d+(?:\.\d+)?)/g, (_, n) => (n === s.revenueThisWeek.toFixed(2) ? thisWeek : n === s.revenueLastWeek.toFixed(2) ? lastWeek : money.show(Number(n))))}
               </li>
             ))}
           </ul>
         </div>
         <div className="grid shrink-0 grid-cols-3 gap-3 text-center text-xs text-ink-500">
           <div className="rounded-xl bg-white/80 px-3 py-2 ring-1 ring-violet-100">
-            <div className="font-display text-lg font-bold text-ink-900">{money.show(s.revenueThisWeek)}</div>
+            <div className="font-display text-lg font-bold text-ink-900">{thisWeek}</div>
             this week
           </div>
           <div className="rounded-xl bg-white/80 px-3 py-2 ring-1 ring-violet-100">

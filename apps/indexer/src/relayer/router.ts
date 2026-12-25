@@ -8,6 +8,7 @@ import { publicClient } from "../chainClient";
 import { checkForwardCall, gasTopUpDecision, type Target } from "./policy";
 import { SharedRateLimiter } from "./sharedLimiter";
 import { notifyMerchant } from "../growth/push";
+import { localLabel, saveLocalAmount } from "../growth/saleLocal";
 import { normalizePrivateKey } from "../keys";
 
 /// Gas relayer: merchants and customers sign with keys on their phones, and the
@@ -157,6 +158,8 @@ interface SaleBody {
   deadline: string;
   merchantSignature: string;
   customerSignature: string;
+  /** What the shop typed in its own currency. Unsigned, so it is checked. */
+  local?: unknown;
 }
 
 /// One-tap cash sale: both signatures arrive together from the customer's phone.
@@ -199,10 +202,14 @@ relayRouter.post("/sale", async (req, res) => {
         b.customerSignature as Hex,
       ],
     });
+    // Both signatures just passed the simulation, so this is a real sale. Saved
+    // alongside the transaction, so it adds no waiting and can't block it.
+    const saving = saveLocalAmount(b.merchant, b.saleRef, BigInt(b.amount), b.local);
     const hash = await client.writeContract({ ...sim, gas: 600_000n });
     // The simulation already passed, so the sale is all but certain. Don't keep
     // the customer staring at a spinner: answer within 20s even if QIE is slow.
     const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 20_000 }).catch(() => null);
+    const local = await saving;
     if (!receipt) {
       res.json({ txHash: hash, pending: true });
       return;
@@ -214,7 +221,7 @@ relayRouter.post("/sale", async (req, res) => {
     // Tell the owner straight away, even when they are away from the shop.
     const usd = Number(BigInt(b.amount)) / 1e6;
     await notifyMerchant(getAddress(b.merchant), {
-      title: `New sale: $${usd.toFixed(2)}`,
+      title: `New sale: ${local ? localLabel(local) : `$${usd.toFixed(2)}`}`,
       body: "A customer just confirmed it. It is on QIE now and nobody can erase it.",
       url: "/dashboard/today",
       tag: `sale-${b.saleRef.slice(2, 14)}`,
@@ -285,8 +292,9 @@ relayRouter.post("/pending", async (req, res) => {
   if (!existing) {
     await db.pendingSale.create({ data: { saleRef, merchant, customer, amount: amount.toString(), deadline: deadline.toString(), customerSig: b.customerSignature } });
   }
+  const local = await saveLocalAmount(merchant, saleRef, amount, b.local);
   await notifyMerchant(merchant, {
-    title: `Customer confirmed $${(Number(amount) / 1e6).toFixed(2)}`,
+    title: `Customer confirmed ${local ? localLabel(local) : `$${(Number(amount) / 1e6).toFixed(2)}`}`,
     body: "Open Veriga and approve it in your wallet to save it on QIE.",
     url: "/sell",
     tag: `pending-${saleRef.slice(2, 14)}`,

@@ -31,13 +31,16 @@ function Today() {
   const q = useQuery({ queryKey: ["today", id.address], queryFn: () => fetchToday(id.address!), enabled: Boolean(id.address), refetchInterval: 20_000 });
   const d = q.data;
   const fmt = money.show;
+  // Sales typed in the chosen currency count exactly; the rest is converted.
+  const typed = d?.today.typed?.[money.currency];
+  const taken = d ? (typed ? money.label(money.of({ amountUSD: typed.usd, local: { currency: money.currency, amount: typed.amount } }) + money.of({ amountUSD: Math.max(0, d.today.volumeUSD - typed.usd) })) : fmt(d.today.volumeUSD)) : "";
   const change = d && d.yesterday.volumeUSD > 0 ? Math.round(((d.today.volumeUSD - d.yesterday.volumeUSD) / d.yesterday.volumeUSD) * 100) : null;
 
   function share() {
     if (!d) return;
     const lines = [
       `📊 ${m.profile.name}, today on Veriga`,
-      `🧾 ${d.today.sales} sale${d.today.sales === 1 ? "" : "s"}, ${fmt(d.today.volumeUSD)}`,
+      `🧾 ${d.today.sales} sale${d.today.sales === 1 ? "" : "s"}, ${taken}`,
       `🙋 ${d.today.customers} customer${d.today.customers === 1 ? "" : "s"} (${d.today.newCustomers} new)`,
       d.today.bestHour !== null ? `⏰ Busiest around ${hourLabel(d.today.bestHour)}` : null,
       d.owed.count ? `📒 ${d.owed.count} still owe ${fmt(d.owed.amountUSD)}` : null,
@@ -58,7 +61,7 @@ function Today() {
 
       <Card className="bg-brand-soft">
         <div className="text-sm text-ink-500">Taken today</div>
-        <div className="mt-1 font-display text-5xl font-extrabold tabular-nums">{d ? fmt(d.today.volumeUSD) : <span className="skeleton inline-block h-12 w-40" />}</div>
+        <div className="mt-1 font-display text-5xl font-extrabold tabular-nums">{d ? taken : <span className="skeleton inline-block h-12 w-40" />}</div>
         {d && (
           <div className="mt-2 text-sm text-ink-600">
             {d.today.sales} sale{d.today.sales === 1 ? "" : "s"}

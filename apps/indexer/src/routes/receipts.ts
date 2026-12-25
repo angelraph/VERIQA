@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { db } from "../db";
+import { loadLocalAmounts } from "../growth/saleLocal";
 import { baseUnitsToUSD } from "../trust/deriveInputs";
 
 export const receiptsRouter = Router();
@@ -18,9 +19,11 @@ receiptsRouter.get("/:id", async (req, res) => {
     res.status(404).json({ error: "receipt not found" });
     return;
   }
+  const localOf = await loadLocalAmounts([p]);
   res.json({
     receiptId: p.receiptId,
     amountUSD: baseUnitsToUSD(p.amount),
+    local: localOf(p),
     repaidToPoolUSD: baseUnitsToUSD(p.repaidToPool),
     payer: p.payer,
     invoiceRef: p.invoiceRef,

@@ -26,9 +26,9 @@ function Statements() {
   const toIso = new Date(`${to}T23:59:59`).toISOString();
   const inRange = useMemo(() => sales.filter((s) => s.timestamp >= fromIso && s.timestamp <= toIso), [sales, fromIso, toIso]);
   const settled = inRange.filter((s) => s.tier === "settled");
-  const settledSum = settled.reduce((a, s) => a + s.amountUSD, 0);
-  const cashSum = inRange.reduce((a, s) => a + s.amountUSD, 0) - settledSum;
-  const repaid = inRange.reduce((a, s) => a + s.repaidToPoolUSD, 0);
+  const settledSum = settled.reduce((a, s) => a + money.of(s), 0);
+  const cashSum = inRange.reduce((a, s) => a + money.of(s), 0) - settledSum;
+  const repaid = inRange.reduce((a, s) => a + money.of({ amountUSD: s.repaidToPoolUSD }), 0);
 
   const months = Array.from({ length: 6 }, (_, i) => {
     const d = new Date();
@@ -37,7 +37,7 @@ function Statements() {
     const start = new Date(d.getFullYear(), d.getMonth(), 1);
     const end = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59);
     const list = sales.filter((s) => new Date(s.timestamp) >= start && new Date(s.timestamp) <= end);
-    return { label: start.toLocaleDateString(undefined, { month: "long", year: "numeric" }), start, end, count: list.length, total: list.reduce((a, s) => a + s.amountUSD, 0) };
+    return { label: start.toLocaleDateString(undefined, { month: "long", year: "numeric" }), start, end, count: list.length, total: list.reduce((a, s) => a + money.of(s), 0) };
   });
 
   return (
@@ -67,9 +67,9 @@ function Statements() {
         </div>
         <div className="mt-6 grid grid-cols-2 gap-3 border-t border-ink-100 pt-5 text-sm sm:grid-cols-4">
           <Sum k="Sales" v={String(inRange.length)} />
-          <Sum k="Paid in crypto" v={money.show(settledSum)} />
-          <Sum k="Cash, info only" v={money.show(cashSum)} />
-          <Sum k="Closing balance" v={money.show(settledSum - repaid)} />
+          <Sum k="Paid in crypto" v={money.label(settledSum)} />
+          <Sum k="Cash, info only" v={money.label(cashSum)} />
+          <Sum k="Closing balance" v={money.label(settledSum - repaid)} />
         </div>
         <p className="mt-4 text-xs text-ink-500">
           In the camt.053 file, settled sales are booked credits, automatic advance repayments are booked debits, and confirmed cash sales are
@@ -87,7 +87,7 @@ function Statements() {
               <div>
                 <div className="font-medium">{mo.label}</div>
                 <div className="text-sm text-ink-500">
-                  {mo.count} {mo.count === 1 ? "sale" : "sales"}, {money.show(mo.total)}
+                  {mo.count} {mo.count === 1 ? "sale" : "sales"}, {money.label(mo.total)}
                 </div>
               </div>
               <div className="flex gap-2">

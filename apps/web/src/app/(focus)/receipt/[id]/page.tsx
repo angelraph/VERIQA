@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { fetchReceipt, decodeProfile } from "@/lib/api";
-import { formatUSD, useMoney } from "@/lib/money";
+import { formatLocal, formatUSD, useMoney } from "@/lib/money";
 import { explorerAddress } from "@veriga/shared";
 import { Card, TxLink, Badge, Empty } from "@/components/ui";
 import { LogoMark } from "@/components/brand/Logo";
@@ -52,7 +52,11 @@ export default function ReceiptPage({ params }: { params: { id: string } }) {
           <div className="rounded-2xl bg-white p-5 text-center shadow-card ring-1 ring-ink-200/70">
             <div className="text-sm text-ink-500">Amount</div>
             <div className="mt-1 font-display text-5xl font-bold">{formatUSD(d.amountUSD)}</div>
-            {money.currency !== "USD" && money.rateReady && <div className="mt-1 text-sm opacity-80">about {money.show(d.amountUSD)} at today&apos;s rate</div>}
+            {d.local ? (
+              <div className="mt-1 text-sm text-ink-500">{formatLocal(d.local.amount, d.local.currency)} on the day of the sale</div>
+            ) : (
+              money.currency !== "USD" && money.rateReady && <div className="mt-1 text-sm text-ink-500">about {money.show(d.amountUSD)} at today&apos;s rate</div>
+            )}
             <div className="mt-3 flex justify-center">
               <Badge tone={d.tier === "settled" ? "mint" : "amber"}>{d.tier === "settled" ? "Paid in crypto" : "Cash, customer-confirmed"}</Badge>
             </div>

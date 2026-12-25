@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { getAddress, isAddress } from "viem";
 import { db } from "../db";
+import { loadLocalAmounts } from "../growth/saleLocal";
 import { QUSDC_DECIMALS } from "@veriga/shared";
 
 export const customersRouter = Router();
@@ -23,6 +24,7 @@ customersRouter.get("/:wallet/receipts", async (req, res) => {
     include: { merchant: { select: { profileURI: true, passVerified: true, qieName: true } } },
   });
 
+  const localOf = await loadLocalAmounts(payments);
   res.json({
     receipts: payments.map((p) => ({
       receiptId: p.receiptId,
@@ -33,6 +35,7 @@ customersRouter.get("/:wallet/receipts", async (req, res) => {
       tier: p.tier === 0 ? "settled" : "attested",
       method: ["qusdc", "qie", "cash"][p.method] ?? "qusdc",
       amountUSD: baseUnitsToUSD(p.amount),
+      local: localOf(p),
       invoiceRef: p.invoiceRef,
       timestamp: p.timestamp,
       txHash: p.txHash,

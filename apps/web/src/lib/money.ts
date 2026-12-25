@@ -115,8 +115,15 @@ export function useMoney() {
   };
   /// The amount in the chosen currency only, for the shop's own screens.
   const show = (usd: number) => (currency === "USD" || !rate ? formatUSD(usd) : formatLocal(usd * rate, currency));
+  /// One sale in the chosen currency: exactly what was typed when that was
+  /// saved, otherwise converted at today's rate. Add these up, then `label`.
+  const of = (s: { amountUSD: number; local?: { currency: string; amount: number } | null }) => {
+    if (currency === "USD" || !rate) return s.amountUSD;
+    return s.local?.currency === currency ? s.local.amount : s.amountUSD * rate;
+  };
+  const label = (n: number) => (currency === "USD" || !rate ? formatUSD(n) : formatLocal(n, currency));
   const toUSD = (local: number) => (rate ? local / rate : undefined);
-  return { currency, setCurrency, rate, rateReady: Boolean(rate), fmt, show, toUSD, fxUpdatedAt: fx.data?.updatedAt ?? null };
+  return { currency, setCurrency, rate, rateReady: Boolean(rate), fmt, show, of, label, toUSD, fxUpdatedAt: fx.data?.updatedAt ?? null };
 }
 
 export function shorten(addr: string): string {

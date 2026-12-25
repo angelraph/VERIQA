@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import path from "node:path";
 import fs from "node:fs";
 import { execSync } from "node:child_process";
@@ -302,5 +302,35 @@ describe("cash sales a wallet shop approves", () => {
 
     const late = await request(app).post("/api/relay/pending").send({ ...body, deadline: "1" });
     expect(late.body.error).toBe("SignatureExpired");
+  });
+
+  it("keeps the price the shop typed and shows it with the sale", async () => {
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ result: "success", rates: { USD: 1, NGN: 1400 } })));
+    const { saveLocalAmount } = await import("../src/growth/saleLocal");
+    const rate = (await request(app).get("/api/fx")).body.rates.NGN as number;
+    const merchant = "0x1111111111111111111111111111111111111111";
+    const payer = "0x5555555555555555555555555555555555555555";
+    const saleRef = `0x${"cd".repeat(32)}`;
+    const units = BigInt(Math.round((100_000 / rate) * 1e6));
+    const typed = { currency: "NGN", amount: 100_000 };
+
+    expect(await saveLocalAmount(merchant, saleRef, units, { currency: "NGN", amount: 5 })).toBeNull();
+    expect(await saveLocalAmount(merchant, saleRef, units, typed)).toEqual(typed);
+    expect(await saveLocalAmount(merchant, saleRef, units, typed)).toEqual(typed); // a retry is fine
+    vi.unstubAllGlobals();
+
+    await db.payment.create({
+      data: { receiptId: "77", merchantWallet: merchant, payer, amount: units.toString(), invoiceRef: saleRef, timestamp: new Date(), txHash: "0xtx77", blockNumber: "177", tier: 1, method: 2 },
+    });
+    try {
+      const sales = (await request(app).get(`/api/merchants/${merchant}/payments`)).body.payments;
+      expect(sales.find((p: { receiptId: string }) => p.receiptId === "77").local).toEqual(typed);
+      expect(sales.find((p: { receiptId: string }) => p.receiptId === "0").local).toBeNull();
+      expect((await request(app).get("/api/receipts/77")).body.local).toEqual(typed);
+      expect((await request(app).get(`/api/customers/${payer}/receipts`)).body.receipts[0].local).toEqual(typed);
+      expect((await request(app).get(`/api/growth/today/${merchant}`)).body.today.typed.NGN.amount).toBe(100_000);
+    } finally {
+      await db.payment.delete({ where: { receiptId: "77" } });
+    }
   });
 });

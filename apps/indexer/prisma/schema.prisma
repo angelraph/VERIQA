@@ -167,6 +167,15 @@ model IndexerState {
   lastBlock String
 }
 
+/// What the shop typed in its own currency for a cash sale. Only for display:
+/// the signed amount on QIE stays in dollars. Id is "merchant:saleRef".
+model SaleLocal {
+  id        String   @id
+  currency  String
+  amount    Float
+  createdAt DateTime @default(now())
+}
+
 /// A cash sale the customer confirmed but the shop still has to save on-chain
 /// with its own wallet (wallet apps whose typed-data signatures QIE rejects).
 model PendingSale {

@@ -5,6 +5,7 @@ import { baseUnitsToUSD } from "../trust/deriveInputs";
 import { verifyAction } from "../growth/auth";
 import { computeToday, visitState, weeklyLeaders } from "../growth/compute";
 import { decodeProfileURI, referrerOf } from "../growth/profile";
+import { loadLocalAmounts } from "../growth/saleLocal";
 import { notifyMerchant, pushConfigured, vapidPublicKey } from "../growth/push";
 import { resolveMerchantParam } from "./merchants";
 import { flaggedWallets, teamWallets } from "./traction";
@@ -31,7 +32,7 @@ growthRouter.get("/today/:merchant", async (req, res) => {
   const tz = Number(req.query.tz ?? 0);
   const since = new Date(Date.now() - 8 * 86_400_000);
   const [recent, openDebts] = await Promise.all([
-    db.payment.findMany({ where: { merchantWallet: wallet, timestamp: { gte: since } }, select: { payer: true, amount: true, timestamp: true } }),
+    db.payment.findMany({ where: { merchantWallet: wallet, timestamp: { gte: since } }, select: { payer: true, amount: true, timestamp: true, merchantWallet: true, invoiceRef: true } }),
     db.debt.findMany({ where: { merchantWallet: wallet, settledAt: null }, select: { amount: true } }),
   ]);
   // "New customer" needs to know who came before, so pull earlier payers too.
@@ -40,7 +41,8 @@ growthRouter.get("/today/:merchant", async (req, res) => {
     select: { payer: true, amount: true, timestamp: true },
     distinct: ["payer"],
   });
-  const summary = computeToday([...earlier, ...recent], tz);
+  const localOf = await loadLocalAmounts(recent);
+  const summary = computeToday([...earlier, ...recent.map((p) => ({ ...p, local: localOf(p) }))], tz);
   res.json({
     ...summary,
     owed: { count: openDebts.length, amountUSD: Math.round(openDebts.reduce((s, d) => s + baseUnitsToUSD(d.amount), 0) * 100) / 100 },

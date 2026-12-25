@@ -40,7 +40,8 @@ function Sales() {
     );
   }, [sales, filter, range, q]);
 
-  const total = rows.reduce((a, r) => a + r.amountUSD, 0);
+  const sum = (xs: typeof rows) => xs.reduce((a, r) => a + money.of(r), 0);
+  const total = sum(rows);
   const settled = rows.filter((r) => r.tier === "settled");
   const repaid = rows.reduce((a, r) => a + r.repaidToPoolUSD, 0);
   const shown = rows.slice(page * PAGE, page * PAGE + PAGE);
@@ -64,9 +65,9 @@ function Sales() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Total" value={money.show(total)} hint={salesCount(rows.length)} />
-        <Stat label="Paid in crypto" value={money.show(settled.reduce((a, r) => a + r.amountUSD, 0))} hint={salesCount(settled.length)} />
-        <Stat label="Cash, confirmed" value={money.show(total - settled.reduce((a, r) => a + r.amountUSD, 0))} hint={salesCount(rows.length - settled.length)} />
+        <Stat label="Total" value={money.label(total)} hint={salesCount(rows.length)} />
+        <Stat label="Paid in crypto" value={money.label(sum(settled))} hint={salesCount(settled.length)} />
+        <Stat label="Cash, confirmed" value={money.label(total - sum(settled))} hint={salesCount(rows.length - settled.length)} />
         <Stat label="Sent to your advance" value={money.show(repaid)} hint="automatic repayments" />
       </div>
 
@@ -143,7 +144,7 @@ function Sales() {
                       <TierBadge tier={r.tier} method={r.method} />
                     </td>
                     <td className="px-3 py-3 font-mono text-xs text-ink-500">{shorten(r.payer)}</td>
-                    <td className="px-3 py-3 text-right font-semibold tabular-nums">{money.show(r.amountUSD)}</td>
+                    <td className="px-3 py-3 text-right font-semibold tabular-nums">{money.label(money.of(r))}</td>
                     <td className="px-3 py-3 text-right tabular-nums text-ink-500">{r.repaidToPoolUSD ? money.show(r.repaidToPoolUSD) : "None"}</td>
                     <td className="px-5 py-3 text-right">
                       <TxLink hash={r.txHash} label="Tx" />

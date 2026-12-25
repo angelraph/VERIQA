@@ -155,6 +155,7 @@ export async function confirmSale(customer: PrivateKeyAccount, offer: SaleOffer)
       saleRef: offer.saleRef,
       deadline: offer.deadline,
       customerSignature,
+      local: offer.local,
     });
     return { txHash: null as `0x${string}` | null, pendingShop: true };
   }
@@ -166,6 +167,7 @@ export async function confirmSale(customer: PrivateKeyAccount, offer: SaleOffer)
     deadline: offer.deadline,
     merchantSignature: offer.merchantSignature,
     customerSignature,
+    local: offer.local,
   });
   return { txHash: txHash as `0x${string}` | null, pendingShop: false };
 }

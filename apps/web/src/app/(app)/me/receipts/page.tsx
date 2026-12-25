@@ -46,7 +46,7 @@ export default function MyReceiptsPage() {
         <>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <div className="col-span-2 min-w-0 sm:order-last sm:col-span-1">
-              <Stat label="Total spent" value={<span className="break-all">{money.show(list.reduce((a, r) => a + r.amountUSD, 0))}</span>} />
+              <Stat label="Total spent" value={<span className="break-all">{money.label(list.reduce((a, r) => a + money.of(r), 0))}</span>} />
             </div>
             <Stat label="Receipts" value={list.length} />
             <Stat label="Shops" value={new Set(list.map((r) => r.merchant)).size} />
@@ -56,12 +56,12 @@ export default function MyReceiptsPage() {
               <h2 className="font-semibold">Your shops</h2>
               <p className="mt-1 text-sm text-ink-500">Where you buy, and how often. Some shops reward regular customers.</p>
               <ul className="mt-3 divide-y divide-ink-100 text-sm">
-                {byShop(list).map((s) => (
+                {byShop(list, money.of).map((s) => (
                   <li key={s.merchant}>
                     <Link href={`/m/${s.qieName ?? s.merchant}`} className="flex items-center justify-between gap-3 py-2.5 hover:text-violet-700">
                       <span className="truncate font-medium">{s.name}</span>
                       <span className="shrink-0 text-ink-500">
-                        {s.visits} visit{s.visits === 1 ? "" : "s"}, {money.show(s.spent)}
+                        {s.visits} visit{s.visits === 1 ? "" : "s"}, {money.label(s.spent)}
                       </span>
                     </Link>
                   </li>
@@ -95,7 +95,7 @@ export default function MyReceiptsPage() {
                         </div>
                       </div>
                       <div className="text-right">
-                        <div className="font-semibold tabular-nums">{money.show(r.amountUSD)}</div>
+                        <div className="font-semibold tabular-nums">{money.label(money.of(r))}</div>
                         <div className="text-xs text-ink-500">#{r.receiptId}</div>
                       </div>
                     </Link>
@@ -110,13 +110,13 @@ export default function MyReceiptsPage() {
   );
 }
 
-function byShop(list: Row[]) {
+function byShop(list: Row[], valueOf: (r: Row) => number) {
   const by = new Map<string, { merchant: string; name: string; qieName: string | null; visits: number; spent: number }>();
   for (const r of list) {
     if (r.test) continue;
     const s = by.get(r.merchant) ?? { merchant: r.merchant, name: r.merchantQieName ?? decodeProfile(r.merchantProfileURI).name, qieName: r.merchantQieName, visits: 0, spent: 0 };
     s.visits += 1;
-    s.spent += r.amountUSD;
+    s.spent += valueOf(r);
     by.set(r.merchant, s);
   }
   return [...by.values()].sort((a, b) => b.visits - a.visits);

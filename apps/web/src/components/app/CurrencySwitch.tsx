@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { CURRENCIES, formatLocal, formatUSD, symbolFor, useMoney } from "@/lib/money";
 
 /// One tap between dollars and the shop's own money, on every page that shows
-/// sales. Sales are saved in dollars, so this only changes how they are shown.
+/// sales. Sales are signed in dollars, so this only changes how they are shown.
 export function CurrencySwitch({ className = "" }: { className?: string }) {
   const { currency, setCurrency, rate, rateReady } = useMoney();
 
@@ -46,7 +46,7 @@ export function CurrencySwitch({ className = "" }: { className?: string }) {
       </div>
       {currency !== "USD" && (
         <span className="text-xs text-ink-500" aria-live="polite">
-          {rateReady && rate ? `At today's rate, ${formatUSD(1)} = ${formatLocal(rate, currency)}` : "Getting today's rate. Showing dollars for now."}
+          {rateReady && rate ? `Today's rate: ${formatUSD(1)} = ${formatLocal(rate, currency)}, used for crypto and older sales` : "Getting today's rate. Showing dollars for now."}
         </span>
       )}
     </div>

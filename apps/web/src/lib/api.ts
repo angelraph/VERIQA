@@ -58,10 +58,14 @@ export interface MerchantProfile {
   onChainCheckpoint: null | { score: number; periodId: number; inputsHash: string; txHash: string | null };
 }
 
+/// What the shop typed in its own currency, when it was saved with the sale.
+export type LocalAmount = { currency: string; amount: number };
+
 export interface SaleRecord {
   receiptId: string;
   payer: string;
   amountUSD: number;
+  local?: LocalAmount | null;
   repaidToPoolUSD: number;
   invoiceRef: string;
   timestamp: string;
@@ -90,6 +94,7 @@ export interface CustomerReceipt {
   merchantPassVerified: boolean;
   merchantQieName: string | null;
   amountUSD: number;
+  local?: LocalAmount | null;
   invoiceRef: string;
   timestamp: string;
   txHash: string;
@@ -211,6 +216,7 @@ export interface DirectoryMerchant {
 export interface ReceiptDetail {
   receiptId: string;
   amountUSD: number;
+  local?: LocalAmount | null;
   repaidToPoolUSD: number;
   payer: string;
   invoiceRef: string;
@@ -263,7 +269,7 @@ export const fetchCreditBook = () => getJson<{ advances: CreditBookEntry[] }>(`/
 // Growth: daily summary, referrals, loyalty, shops of the week, debt book, alerts
 
 export interface TodaySummary {
-  today: { sales: number; volumeUSD: number; customers: number; newCustomers: number; bestHour: number | null };
+  today: { sales: number; volumeUSD: number; typed?: Record<string, { amount: number; usd: number }>; customers: number; newCustomers: number; bestHour: number | null };
   yesterday: { sales: number; volumeUSD: number };
   week: { date: string; sales: number; volumeUSD: number }[];
   owed: { count: number; amountUSD: number };

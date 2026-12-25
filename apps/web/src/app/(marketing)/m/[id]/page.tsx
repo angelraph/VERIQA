@@ -224,7 +224,7 @@ export default function MerchantProfilePage({ params }: { params: { id: string }
                       <TierBadge tier={s.tier} method={s.method} />
                     </td>
                     <td className="px-3 py-3 font-mono text-xs text-ink-500">{shorten(s.payer)}</td>
-                    <td className="px-3 py-3 text-right font-semibold tabular-nums">{money.show(s.amountUSD)}</td>
+                    <td className="px-3 py-3 text-right font-semibold tabular-nums">{money.label(money.of(s))}</td>
                     <td className="px-3 py-3 text-ink-500">{timeAgo(s.timestamp)}</td>
                     <td className="px-6 py-3 text-right">
                       <TxLink hash={s.txHash} label="Tx" />

@@ -9,6 +9,7 @@ import type { StatementInput } from "../statements/statement";
 import { computeWeeklyStats } from "../insights/computeStats";
 import { generateTemplateSummary } from "../insights/template";
 import { flaggedWallets } from "./traction";
+import { loadLocalAmounts } from "../growth/saleLocal";
 
 export const merchantsRouter = Router();
 
@@ -159,11 +160,13 @@ merchantsRouter.get("/:id/payments", async (req, res) => {
   }
   const take = Math.min(Number(req.query.limit ?? 100) || 100, 500);
   const payments = await db.payment.findMany({ where: { merchantWallet: wallet }, orderBy: { timestamp: "desc" }, take });
+  const localOf = await loadLocalAmounts(payments);
   res.json({
     payments: payments.map((p) => ({
       receiptId: p.receiptId,
       payer: p.payer,
       amountUSD: baseUnitsToUSD(p.amount),
+      local: localOf(p),
       repaidToPoolUSD: baseUnitsToUSD(p.repaidToPool),
       invoiceRef: p.invoiceRef,
       timestamp: p.timestamp,
