@@ -32,7 +32,7 @@ growthRouter.get("/today/:merchant", async (req, res) => {
   const since = new Date(Date.now() - 8 * 86_400_000);
   const [recent, openDebts] = await Promise.all([
     db.payment.findMany({ where: { merchantWallet: wallet, timestamp: { gte: since } }, select: { payer: true, amount: true, timestamp: true, merchantWallet: true, invoiceRef: true } }),
-    db.debt.findMany({ where: { merchantWallet: wallet, settledAt: null, cancelledAt: null } }),
+    db.debt.findMany({ where: { merchantWallet: wallet, direction: "customer", settledAt: null, cancelledAt: null } }),
   ]);
   // "New customer" needs to know who came before, so pull earlier payers too.
   const earlier = await db.payment.findMany({

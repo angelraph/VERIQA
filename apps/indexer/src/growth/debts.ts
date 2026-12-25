@@ -31,21 +31,37 @@ export function openPart(d: Owed): { amount: string; local: LocalAmount | null }
 
 export type DebtRow = Debt & { payments?: DebtPayment[] };
 
+export const isWaiting = (p: DebtPayment) => !p.confirmedAt && !p.refusedAt;
+
+/// Money the payer says it sent that the receiver hasn't confirmed yet. It
+/// doesn't lower the balance until they do.
+export const waitingTotal = (d: DebtRow) => cents((d.payments ?? []).filter(isWaiting).reduce((s, p) => s + p.amount, 0));
+
 export function debtView(d: DebtRow) {
   return {
     id: d.id,
     merchant: d.merchantWallet,
+    direction: d.direction === "supplier" ? ("supplier" as const) : ("customer" as const),
     customerLabel: d.customerLabel,
     customerWallet: d.customerWallet,
     amountUSD: baseUnitsToUSD(d.amount),
     local: debtLocal(d),
     ...debtBalance(d),
     balanceUSD: baseUnitsToUSD(openPart(d).amount),
-    payments: (d.payments ?? []).map((p) => ({ id: p.id, amount: p.amount, at: p.createdAt, confirmedAt: p.confirmedAt })),
+    waiting: d.settledAt || d.cancelledAt ? 0 : waitingTotal(d),
+    payments: (d.payments ?? []).map((p) => ({
+      id: p.id,
+      amount: p.amount,
+      at: p.createdAt,
+      confirmedAt: p.confirmedAt,
+      state: p.confirmedAt ? ("confirmed" as const) : p.refusedAt ? ("refused" as const) : ("waiting" as const),
+    })),
     note: d.note,
     createdAt: d.createdAt,
     confirmedAt: d.confirmedAt,
     settledAt: d.settledAt,
+    dueAt: d.dueAt,
+    disputedAt: d.customerWallet ? null : d.disputedAt,
     cancelAskedBy: !d.cancelAskedBy || d.cancelledAt ? null : d.cancelAskedBy === d.merchantWallet ? "shop" : "customer",
     cancelledAt: d.cancelledAt,
   };

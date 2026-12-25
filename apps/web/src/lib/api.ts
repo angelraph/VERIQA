@@ -314,6 +314,8 @@ export const fetchLeaderboard = () => getJson<{ leaders: Leader[] }>("/growth/le
 export interface DebtRecord {
   id: string;
   merchant: string;
+  /// "customer" owes the shop, or the shop owes a "supplier".
+  direction: "customer" | "supplier";
   customerLabel?: string;
   customerWallet: string | null;
   amountUSD: number;
@@ -328,7 +330,11 @@ export interface DebtRecord {
   paid: number;
   balance: number;
   balanceUSD: number;
-  payments: { id: string; amount: number; at: string; confirmedAt: string | null }[];
+  /// Paid by the shop, but the supplier hasn't confirmed it yet.
+  waiting: number;
+  payments: { id: string; amount: number; at: string; confirmedAt: string | null; state: "confirmed" | "waiting" | "refused" }[];
+  dueAt: string | null;
+  disputedAt: string | null;
   cancelAskedBy: "shop" | "customer" | null;
   cancelledAt: string | null;
 }

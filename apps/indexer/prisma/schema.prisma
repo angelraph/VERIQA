@@ -121,11 +121,14 @@ model ShopReward {
   updatedAt      DateTime @updatedAt
 }
 
-/// Debt book: a sale the customer will pay later. The shop signs it, the
-/// customer can co-sign it from their phone, and the shop marks it paid.
+/// Debt book, both ways: a sale a customer will pay later, or goods the shop
+/// took from a supplier. The shop signs it and the other side can co-sign it
+/// from their phone. "customer" fields hold the other side in both cases.
 model Debt {
   id              String    @id
   merchantWallet  String
+  /// "customer" owes the shop, or the shop owes a "supplier".
+  direction       String    @default("customer")
   customerLabel   String    @default("")
   /// Set once the customer co-signs from their phone.
   customerWallet  String?
@@ -141,6 +144,9 @@ model Debt {
   createdAt       DateTime  @default(now())
   confirmedAt     DateTime?
   settledAt       DateTime?
+  dueAt           DateTime?
+  /// The other side opened the link and said it isn't right.
+  disputedAt      DateTime?
   /// Once both sides have confirmed a debt, both must agree to cancel it.
   cancelAskedBy   String?
   cancelledAt     DateTime?
@@ -159,6 +165,8 @@ model DebtPayment {
   amount      Float
   recordedBy  String
   confirmedAt DateTime?
+  /// The receiver said this money never came, or the payer took it back.
+  refusedAt   DateTime?
   createdAt   DateTime  @default(now())
 
   @@index([debtId])

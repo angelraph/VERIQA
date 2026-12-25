@@ -6,16 +6,22 @@ import { randomId } from "@/lib/appActions";
 import { formatTyped, timeAgo } from "@/lib/money";
 import { Badge, Button, ErrorText } from "@/components/ui";
 
-/// One open debt: what is left, who confirmed it, and the two things a shop can
-/// do about it. Record money it received, or cancel a mistake.
+export const isLate = (d: DebtRecord) => Boolean(d.dueAt && new Date(d.dueAt).getTime() < Date.now());
+export const dueDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+
+/// One open debt, either way: what is left, who confirmed it, and what the shop
+/// can do about it. Money a customer brings counts at once. Money the shop
+/// sends a supplier waits until the supplier says it arrived.
 export function DebtRow({
   d,
   onPay,
+  onTakeBack,
   onCancel,
   onResend,
 }: {
   d: DebtRecord;
   onPay: (payId: string, amount: number) => Promise<void>;
+  onTakeBack: (payId: string) => Promise<void>;
   onCancel: () => Promise<void>;
   onResend: () => void;
 }) {
@@ -27,7 +33,9 @@ export function DebtRow({
   // so it can't be counted twice, even if the balance has refreshed since.
   const attempt = useRef<{ key: string; id: string } | null>(null);
   const show = (n: number) => formatTyped({ currency: d.currency, amount: n });
-  const name = d.customerLabel || "Customer";
+  const supplier = d.direction === "supplier";
+  const name = d.customerLabel || (supplier ? "Supplier" : "Customer");
+  const canPay = Math.round((d.balance - d.waiting) * 100) / 100;
 
   async function run(fn: () => Promise<void>) {
     setBusy(true);
@@ -54,23 +62,27 @@ export function DebtRow({
   function toggle(what: "pay" | "cancel") {
     setError(null);
     attempt.current = null;
-    setAmount(String(d.balance));
+    setAmount(String(canPay));
     setOpen(open === what ? null : what);
   }
 
   const n = Number(amount);
-  const tooMuch = n > d.balance;
+  const tooMuch = n > canPay;
+  const left = Math.round((canPay - n) * 100) / 100;
 
   return (
     <li className="px-5 py-3 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2 font-medium">
-            {name} {d.confirmedAt ? <Badge tone="mint">Confirmed by customer</Badge> : <Badge>Not confirmed</Badge>}
+            {name}
+            {d.confirmedAt ? <Badge tone="mint">Confirmed by {supplier ? "supplier" : "customer"}</Badge> : d.disputedAt ? <Badge tone="rose">Says it isn&apos;t right</Badge> : <Badge>Not confirmed</Badge>}
+            {isLate(d) && <Badge tone="amber">Late</Badge>}
           </div>
           <div className="text-xs text-ink-500">
             {d.note ? `${d.note}, ` : ""}
             {timeAgo(d.createdAt)}
+            {d.dueAt ? `, due ${dueDate(d.dueAt)}` : ""}
           </div>
         </div>
         <div className="text-right">
@@ -83,13 +95,26 @@ export function DebtRow({
         </div>
       </div>
 
+      {d.payments
+        .filter((p) => p.state === "waiting")
+        .map((p) => (
+          <div key={p.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            <span>You paid {show(p.amount)}. Waiting for {name} to confirm.</span>
+            <button className="py-1 underline" disabled={busy} onClick={() => run(() => onTakeBack(p.id))}>
+              Remove
+            </button>
+          </div>
+        ))}
+
       <div className="mt-2 flex flex-wrap items-center gap-4 text-sm">
-        <Button variant="secondary" onClick={() => toggle("pay")}>
-          They paid
-        </Button>
-        {!d.confirmedAt && (
+        {canPay > 0 && (
+          <Button variant="secondary" onClick={() => toggle("pay")}>
+            {supplier ? "I paid them" : "They paid"}
+          </Button>
+        )}
+        {(!d.confirmedAt || d.waiting > 0) && (
           <button className="py-2 text-violet-700 underline" onClick={onResend}>
-            Resend
+            {d.confirmedAt ? "Ask to confirm" : "Resend"}
           </button>
         )}
         {d.cancelAskedBy === "shop" ? (
@@ -104,11 +129,12 @@ export function DebtRow({
       {open === "pay" && (
         <div className="mt-3 rounded-2xl bg-canvas p-4 ring-1 ring-ink-200">
           <label className="text-sm text-ink-600">
-            How much did they pay? ({d.currency})
+            {supplier ? "How much did you pay them?" : "How much did they pay?"} ({d.currency})
             <input value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))} inputMode="decimal" className="input mt-1" />
           </label>
           <p className="mt-2 text-sm text-ink-500">
-            {tooMuch ? `They only owe ${show(d.balance)}.` : n === d.balance ? "This clears the whole debt." : n > 0 ? `${show(Math.round((d.balance - n) * 100) / 100)} will be left.` : "Type the amount."}
+            {tooMuch ? `${supplier ? "You only owe" : "They only owe"} ${show(canPay)}.` : n === canPay ? "This clears the whole debt." : n > 0 ? `${show(left)} will be left.` : "Type the amount."}
+            {supplier && !tooMuch && n > 0 ? " It counts once they confirm it." : ""}
           </p>
           <Button className="mt-3" loading={busy} disabled={!(n > 0) || tooMuch} onClick={pay}>
             Save payment
@@ -120,8 +146,8 @@ export function DebtRow({
           {!d.confirmedAt
             ? "Cancel this debt? Use this for a mistake. It stays in your history as cancelled."
             : d.cancelAskedBy === "customer"
-              ? `${name} asked to cancel this debt. If you agree, they won't owe you for it.`
-              : `${name} already confirmed this debt, so they must agree before it is cancelled. We'll ask them on their link.`}
+              ? `${name} asked to cancel this debt. If you agree, nothing is owed on it.`
+              : `${name} already confirmed this debt, so they must agree before it is cancelled. They'll see it when they open their link.`}
           <div className="mt-3 flex gap-2">
             <Button variant="secondary" loading={busy} onClick={() => run(onCancel)}>
               {!d.confirmedAt || d.cancelAskedBy === "customer" ? "Yes, cancel it" : "Ask to cancel"}

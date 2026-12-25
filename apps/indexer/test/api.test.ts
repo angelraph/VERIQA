@@ -335,6 +335,70 @@ describe("growth endpoints", () => {
     expect(list.body.debts.map((d: { id: string }) => d.id)).toEqual(expect.arrayContaining([mistake, agreed])); // still in the history
   });
 
+  describe("what the shop owes suppliers", () => {
+    const supplierKey = "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a" as const;
+    const act = async (key: `0x${string}`, id: string, what: string, payload: object = {}) => request(app).post(`/api/growth/debts/${id}/${what}`).send(await signed(key, `debt.${what}`, { id, ...payload }));
+    const make = async (id: string, extra: object = {}) =>
+      request(app).post("/api/growth/debts").send(await signed(shopKey, "debt.create", { id, direction: "supplier", amount: "100000000", local: { currency: "USD", amount: 100 }, customerLabel: "Emeka Wholesale", note: "10 cartons", ...extra }));
+    const get = async (id: string) => (await request(app).get(`/api/growth/debts/${id}`)).body.debt;
+
+    it("counts a payment only when the supplier confirms it", async () => {
+      const id = "51".repeat(16);
+      const before = (await request(app).get(`/api/growth/today/${shop}?tz=0`)).body.owed;
+      const made = await make(id, { paidNow: 30, dueAt: new Date(Date.now() + 86_400_000).toISOString() });
+      expect(made.body.debt).toMatchObject({ direction: "supplier", total: 100, paid: 0, waiting: 30, balance: 100 });
+      expect(made.body.debt.dueAt).toBeTruthy();
+      // It is money going out, so it never shows as owed to the shop, on Today or on older phones.
+      expect((await request(app).get(`/api/growth/today/${shop}?tz=0`)).body.owed).toEqual(before);
+      const old = await request(app).post("/api/growth/debts/list").send(await signed(shopKey, "debt.list", {}));
+      expect(old.body.debts.some((d: { id: string }) => d.id === id)).toBe(false);
+      const all = await request(app).post("/api/growth/debts/list").send(await signed(shopKey, "debt.list", { all: true }));
+      expect(all.body.debts.some((d: { id: string }) => d.id === id)).toBe(true);
+
+      expect((await act(shopKey, id, "confirm")).status).toBe(400);
+      const yes = await act(supplierKey, id, "confirm", { payIds: [`first:${id}`] });
+      expect(yes.body.debt).toMatchObject({ paid: 30, waiting: 0, balance: 70 });
+
+      const payId = "52".repeat(16);
+      expect((await act(shopKey, id, "pay", { payId, amount: 50 })).body.debt).toMatchObject({ balance: 70, waiting: 50 });
+      expect((await act(shopKey, id, "pay", { payId: "53".repeat(16), amount: 21 })).status).toBe(400); // 20 left after what is waiting
+      expect((await act(shopKey, id, "received", { payId })).status).toBe(403); // the shop can't confirm its own payment
+      expect((await act(customerKey, id, "received", { payId })).status).toBe(403); // nor can a stranger
+      expect((await act(customerKey, id, "refuse", { payId })).status).toBe(403);
+      expect((await act(shopKey, id, "settle")).status).toBe(403);
+      const both = await Promise.all([act(supplierKey, id, "received", { payId }), act(supplierKey, id, "received", { payId })]);
+      expect(both.some((r) => r.status === 200)).toBe(true);
+      expect(await get(id)).toMatchObject({ paid: 80, waiting: 0, balance: 20 }); // counted once
+      expect((await act(supplierKey, id, "refuse", { payId })).status).toBe(409); // too late to take it back
+
+      const last = await act(supplierKey, id, "pay", { payId: "54".repeat(16), amount: 20 }); // the supplier records it, so it counts at once
+      expect(last.body.debt).toMatchObject({ paid: 100, balance: 0 });
+      expect(last.body.debt.settledAt).toBeTruthy();
+    });
+
+    it("lets a supplier say no to a payment or a record", async () => {
+      const id = "61".repeat(16);
+      await make(id, { paidNow: 40 });
+      expect((await act(shopKey, id, "dispute")).status).toBe(400);
+      expect((await act(supplierKey, id, "dispute")).body.debt.disputedAt).toBeTruthy();
+      // Confirming without having seen the payment doesn't count the payment.
+      expect((await act(supplierKey, id, "confirm")).body.debt).toMatchObject({ paid: 0, waiting: 40, disputedAt: null });
+      expect((await act(supplierKey, id, "dispute")).status).toBe(409);
+      expect((await act(supplierKey, id, "refuse", { payId: `first:${id}` })).body.debt).toMatchObject({ paid: 0, waiting: 0, balance: 100 });
+      expect((await act(supplierKey, id, "received", { payId: `first:${id}` })).status).toBe(409);
+    });
+
+    it("has a higher limit than customer debts, and refuses nonsense", async () => {
+      const big = { amount: "50000000000", local: undefined };
+      expect((await make("71".repeat(16), big)).status).toBe(200);
+      expect((await make("72".repeat(16), { ...big, amount: "50000000001" })).status).toBe(400);
+      expect((await make("73".repeat(16), { ...big, direction: "customer" })).status).toBe(400);
+      expect((await make("74".repeat(16), { direction: "bank" })).status).toBe(400);
+      expect((await make("75".repeat(16), { paidNow: 101 })).status).toBe(400);
+      expect((await make("76".repeat(16), { dueAt: "someday" })).status).toBe(400);
+    });
+  });
+
   it("reads debts from before part payments the same way", async () => {
     const base = { merchantWallet: shop, customerLabel: "Old", merchantSig: "0x", amount: "7164840" };
     await db.debt.create({ data: { ...base, id: "a7".repeat(16), settledAt: new Date() } });
