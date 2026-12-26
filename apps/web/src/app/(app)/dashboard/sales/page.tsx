@@ -5,6 +5,8 @@ import { useMemo, useState } from "react";
 import { useShop, ShopGate } from "@/components/app/useShop";
 import { statementUrl } from "@/lib/api";
 import { shorten, useMoney } from "@/lib/money";
+import { QuickSalesCard, SellersCard } from "@/components/app/QuickSales";
+import { useQuickSales } from "@/lib/quickSales";
 import { Card, TierBadge, TxLink, Stat, Empty } from "@/components/ui";
 
 type Filter = "all" | "settled" | "attested";
@@ -23,6 +25,7 @@ export default function SalesPage() {
 function Sales() {
   const { id, sales } = useShop();
   const money = useMoney();
+  const quick = useQuickSales(id);
   const [filter, setFilter] = useState<Filter>("all");
   const [range, setRange] = useState<Range>("30");
   const [q, setQ] = useState("");
@@ -45,6 +48,7 @@ function Sales() {
   const settled = rows.filter((r) => r.tier === "settled");
   const repaid = rows.reduce((a, r) => a + r.repaidToPoolUSD, 0);
   const shown = rows.slice(page * PAGE, page * PAGE + PAGE);
+  const since = range === "all" ? 0 : Date.now() - Number(range) * 86_400_000;
   const from = range === "all" ? undefined : new Date(Date.now() - Number(range) * 86_400_000).toISOString();
 
   return (
@@ -52,7 +56,7 @@ function Sales() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold sm:text-3xl">Sales</h1>
-          <p className="mt-1 text-ink-500">Every sale on your record, with its proof. The CSV file is in dollars.</p>
+          <p className="mt-1 text-ink-500">Every sale your customers confirmed, with its proof. Sales you saved without scanning are at the bottom. The CSV file is in dollars.</p>
         </div>
         <div className="flex gap-2">
           <a href={statementUrl(id.address!, "csv", from)} className="rounded-full bg-white px-4 py-2 text-sm font-semibold ring-1 ring-ink-200 hover:ring-ink-300">
@@ -171,6 +175,9 @@ function Sales() {
           </div>
         )}
       </Card>
+
+      <SellersCard sales={rows} quick={quick} since={since} />
+      <QuickSalesCard id={id} quick={quick} since={since} />
     </div>
   );
 }

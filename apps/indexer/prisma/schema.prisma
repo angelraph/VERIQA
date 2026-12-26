@@ -200,6 +200,35 @@ model DebtPayment {
   @@index([debtId])
 }
 
+/// A sale the shop saved without the customer, e.g. when they have no
+/// smartphone. Private to the shop and never counted as confirmed.
+model QuickSale {
+  id             String    @id
+  merchantWallet String
+  amount         String // base units, like Payment.amount
+  /// What the shop typed, in the currency it typed.
+  localCurrency  String?
+  localAmount    Float?
+  /// The cashier's name, when a cashier's phone saved it.
+  seller         String?
+  createdAt      DateTime  @default(now())
+  cancelledAt    DateTime?
+
+  @@index([merchantWallet, createdAt])
+}
+
+/// Which cashier rang up a sale that the customer confirmed. Private to the
+/// shop, so the owner can check the team's sales from another phone.
+model SaleSeller {
+  id             String   @id // merchant:saleRef, lower case
+  merchantWallet String
+  saleRef        String
+  seller         String
+  createdAt      DateTime @default(now())
+
+  @@index([merchantWallet, createdAt])
+}
+
 /// Web push subscriptions for sale alerts on the shop owner's phones.
 model PushSub {
   endpoint       String   @id

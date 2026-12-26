@@ -54,9 +54,11 @@ export function debtsCsv(debts: DebtRecord[]): string {
     day(d.cancelledAt ?? d.settledAt),
     d.payments.map((p) => `${day(p.at)}: ${p.amount}${p.state === "confirmed" ? "" : ` (${p.state === "waiting" ? "waiting" : "not received"})`}`).join("; "),
   ]);
-  // The mark at the start tells Excel the file holds letters like ẹ and ₦.
-  return "\uFEFF" + [head, ...rows].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
+  return csvFile([head, ...rows]);
 }
+
+/// The mark at the start tells Excel the file holds letters like ẹ and ₦.
+export const csvFile = (rows: (string | number)[][]) => "\uFEFF" + rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
 
 export function saveFile(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));

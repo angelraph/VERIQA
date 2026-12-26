@@ -16,6 +16,16 @@ export const FAQ_ITEMS: FaqItem[] = [
     a: "Scan the QR you show them and tap \"Yes, I paid\". There's nothing to install, no account to create and no fee. Their phone signs the receipt and Veriga records it on QIE. The whole thing takes about five seconds.",
   },
   {
+    group: "Customers",
+    q: "What if my customer has no smartphone, or doesn't want to scan?",
+    a: "Tap \"Save without scanning\". The sale goes into your own record and your customer does nothing. It is marked as recorded by you, it stays private to your shop, and it doesn't count toward your trust score, because nobody else confirmed it.",
+  },
+  {
+    group: "Getting started",
+    q: "Can I check my shop's sales when I'm not there?",
+    a: "Yes. In Settings, make a backup and open it on your own second phone or computer with your passcode. You'll see each day's sales there. For a sales rep, use \"Add a cashier\": their phone only shows Sell and Today, and their name appears beside what they sold.",
+  },
+  {
     group: "Credit",
     q: "How is the working capital repaid?",
     a: "While an advance is open, the contract automatically sends a fixed share of every sale paid in crypto (10% by default) to the lending pool before the rest reaches you. You can also repay manually whenever you like. Nobody has to chase you, and you never miss a payment date by accident.",

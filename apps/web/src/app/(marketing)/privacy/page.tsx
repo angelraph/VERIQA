@@ -7,7 +7,7 @@ export default function PrivacyPage() {
   return (
     <>
       <PageHero eyebrow="Legal" title="Privacy" ribbon={false}>
-        <p className="mt-4 text-ink-500">Last updated 25 December 2026. Short version: we collect as little as we can, and most of what exists is on a public blockchain by design.</p>
+        <p className="mt-4 text-ink-500">Last updated 26 December 2026. Short version: we collect as little as we can, and most of what exists is on a public blockchain by design.</p>
       </PageHero>
       <article className="container-page prose-veriga max-w-3xl pb-20">
         <h2>What&apos;s public</h2>
@@ -37,6 +37,11 @@ export default function PrivacyPage() {
           payments. None of this goes on the blockchain. Only the shop can open its book. The person on the other side sees the shop&apos;s name, the amount, the note, the
           dates and the payments, but not the name the shop typed for them. Anyone who has the private link to a debt can open that one debt, so shops should send it only
           to the person it is about.
+        </p>
+        <h2>Sales saved without scanning</h2>
+        <p>
+          If a shop saves a sale without the customer, our server keeps the amount, the time and the cashier&apos;s name if there is one. We also keep which cashier rang up
+          a confirmed sale. None of this goes on the blockchain, and only the shop can open it.
         </p>
         <h2>Bring a friend</h2>
         <p>

@@ -15,6 +15,11 @@ import { fetchMerchantSales } from "@/lib/api";
 import { useMoney, formatUSD, formatLocal, symbolFor, CURRENCIES } from "@/lib/money";
 import { Button, Card, ErrorText, TxLink, Spinner } from "@/components/ui";
 import { useLang } from "@/lib/i18n";
+import { postAction, randomId } from "@/lib/appActions";
+import { getStaffName, isStaffDevice } from "@/lib/deviceKey";
+import { removeQuickSale, saveQuickSale } from "@/lib/quickSales";
+
+const cashier = () => (isStaffDevice() ? getStaffName() ?? undefined : undefined);
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"];
 const CASH_CAP_UNITS = 5_000_000_000n;
@@ -43,6 +48,8 @@ function Sell() {
   const [origin, setOrigin] = useState("");
   const [approving, setApproving] = useState(false);
   const [approvedTx, setApprovedTx] = useState<string | null>(null);
+  const [quick, setQuick] = useState<{ id: string; label: string; state: "sent" | "waiting" | "removed" } | null>(null);
+  const [saving, setSaving] = useState(false);
   useEffect(() => {
     setOrigin(window.location.origin);
     // The Capital page links here with ?mode=crypto when a shop is collecting
@@ -82,6 +89,7 @@ function Sell() {
       : undefined);
 
   function reset() {
+    setQuick(null);
     setOffer(null);
     setApprovedTx(null);
     setShowCryptoQr(false);
@@ -117,10 +125,43 @@ function Sell() {
       }
       o.local = money.currency !== "USD" ? { currency: money.currency, amount: localAmount } : undefined;
       setOffer(o);
+      // Lets the owner see who sold it. The sale goes on even if this fails.
+      const seller = cashier();
+      if (seller) void postAction("/growth/quick/seller", id, "seller.set", { saleRef: o.saleRef, seller }).catch(() => undefined);
     } catch (e) {
       setError(e);
     } finally {
       setBusy(false);
+    }
+  }
+
+  /// For a customer with no smartphone, or no time to scan: the shop saves the
+  /// sale by itself, and Veriga says so. From the QR screen it keeps that QR's
+  /// reference, so a customer who scans after all is not counted twice.
+  async function saveWithoutScan() {
+    if (saving) return;
+    setError(null);
+    setSaving(true);
+    try {
+      const sale = { id: offer ? offer.saleRef.slice(2).toLowerCase() : randomId(), amount: units.toString(), local: { currency: money.currency, amount: localAmount }, seller: cashier() };
+      setQuick({ id: sale.id, label: amountLabel, state: await saveQuickSale(id, sale) });
+    } catch (e) {
+      setError(e);
+    } finally {
+      setSaving(false);
+    }
+  }
+  async function undoQuick() {
+    if (!quick) return;
+    setError(null);
+    setSaving(true);
+    try {
+      await removeQuickSale(id, quick.id);
+      setQuick({ ...quick, state: "removed" });
+    } catch (e) {
+      setError(e);
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -222,6 +263,31 @@ function Sell() {
               </Button>
             </Card>
           </motion.div>
+        ) : quick ? (
+          <motion.div key="quick" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}>
+            <Card className="text-center">
+              <div className={`mx-auto grid h-16 w-16 place-items-center rounded-full text-3xl ${quick.state === "removed" ? "bg-ink-100 text-ink-500" : "bg-violet-50 text-violet-700"}`}>{quick.state === "removed" ? "×" : "✓"}</div>
+              <div className="mt-4 text-xl font-bold">{quick.state === "removed" ? t("sell.removed") : t("sell.quickSaved")}</div>
+              <div className={`mt-1 font-display text-3xl font-bold ${quick.state === "removed" ? "text-ink-400 line-through" : ""}`}>{quick.label}</div>
+              {quick.state !== "removed" && <p className="mt-3 text-sm text-ink-500">{t("sell.quickNote")}</p>}
+              {quick.state === "waiting" && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{t("sell.quickWaiting")}</p>}
+              <Button
+                className="mt-6 w-full"
+                onClick={() => {
+                  reset();
+                  setEntry("");
+                }}
+              >
+                {t("sell.next")}
+              </Button>
+              {quick.state !== "removed" && (
+                <Button variant="ghost" className="mt-2 w-full" loading={saving} onClick={undoQuick}>
+                  {t("sell.undo")}
+                </Button>
+              )}
+              <ErrorText error={error} />
+            </Card>
+          </motion.div>
         ) : offer || (mode === "crypto" && showCryptoQr) ? (
           <motion.div key="qr" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
             <Card className="text-center">
@@ -253,10 +319,11 @@ function Sell() {
                 </Button>
               </div>
               {mode === "cash" && (
-                <a href={cashUrl} target="_blank" rel="noreferrer" className="mt-3 inline-block text-xs font-medium text-violet-700 hover:underline">
-                  No second phone for the customer? Confirm the sale here instead
-                </a>
+                <Button variant="secondary" className="mt-2 w-full" loading={saving} disabled={Boolean(pending.data)} onClick={saveWithoutScan}>
+                  {t("sell.cantScan")}
+                </Button>
               )}
+              {!pending.data && <ErrorText error={error} />}
               <p className="mt-4 text-xs leading-5 text-ink-400">
                 {mode === "cash"
                   ? t("sell.cashNote")
@@ -309,9 +376,14 @@ function Sell() {
                 </div>
               )}
               {mode === "cash" ? (
-                <Button className="mt-4 w-full py-4 text-base" disabled={units === 0n || units > CASH_CAP_UNITS} loading={busy} onClick={createCashQr}>
-                  {t("sell.showQr")}
-                </Button>
+                <div className="mt-4 grid gap-2">
+                  <Button className="w-full py-4 text-base" disabled={units === 0n || units > CASH_CAP_UNITS || saving} loading={busy} onClick={createCashQr}>
+                    {t("sell.showQr")}
+                  </Button>
+                  <Button variant="secondary" className="w-full py-4 text-base" disabled={units === 0n || units > CASH_CAP_UNITS || busy} loading={saving} onClick={saveWithoutScan}>
+                    {t("sell.quick")}
+                  </Button>
+                </div>
               ) : (
                 <Button className="mt-4 w-full py-4 text-base" onClick={() => setShowCryptoQr(true)}>
                   {units > 0n ? t("sell.showPayQr") : t("sell.showPayQrOpen")}

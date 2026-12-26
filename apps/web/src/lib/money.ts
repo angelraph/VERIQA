@@ -131,13 +131,14 @@ export function useMoney() {
   const label = (n: number) => (currency === "USD" || !rate ? formatUSD(n) : formatLocal(n, currency));
   /// A server total in the chosen currency: amounts typed in it count exactly,
   /// the rest of the dollars are converted.
-  const total = (usd: number, typed?: Record<string, { amount: number; usd: number }>) => {
+  const totalOf = (usd: number, typed?: Record<string, { amount: number; usd: number }>) => {
+    if (currency === "USD" || !rate) return usd;
     const t = typed?.[currency];
-    if (!t || currency === "USD" || !rate) return show(usd);
-    return label(t.amount + Math.max(0, usd - t.usd) * rate);
+    return t ? t.amount + Math.max(0, usd - t.usd) * rate : usd * rate;
   };
+  const total = (...args: Parameters<typeof totalOf>) => label(totalOf(...args));
   const toUSD = (local: number) => (rate ? local / rate : undefined);
-  return { currency, setCurrency, rate, rateReady: Boolean(rate), fmt, show, of, label, total, toUSD, fxUpdatedAt: fx.data?.updatedAt ?? null };
+  return { currency, setCurrency, rate, rateReady: Boolean(rate), fmt, show, of, label, total, totalOf, toUSD, fxUpdatedAt: fx.data?.updatedAt ?? null };
 }
 
 export function shorten(addr: string): string {

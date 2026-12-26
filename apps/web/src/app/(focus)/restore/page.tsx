@@ -69,13 +69,13 @@ export default function RestorePage() {
         ) : (
           <>
             <h1 className="mt-4 text-2xl font-bold">Your shop is on this phone</h1>
-            <p className="mt-2 text-ink-500">{done} is ready. Your sales history and trust score came with it, because they live on QIE.</p>
+            <p className="mt-2 text-ink-500">{done} is ready. Your sales history and trust score came with it, because they live on QIE. To hear about each confirmed sale here, turn on sale alerts in Settings.</p>
             <div className="mt-6 grid grid-cols-2 gap-2">
-              <Link href="/sell" className="rounded-full bg-brand py-3 font-semibold text-white shadow-glow">
-                Record a sale
+              <Link href="/dashboard/today" className="rounded-full bg-brand py-3 font-semibold text-white shadow-glow">
+                See today&apos;s sales
               </Link>
-              <Link href="/dashboard" className="rounded-full bg-white py-3 font-semibold ring-1 ring-ink-200">
-                Dashboard
+              <Link href="/sell" className="rounded-full bg-white py-3 font-semibold ring-1 ring-ink-200">
+                Record a sale
               </Link>
             </div>
           </>
@@ -100,8 +100,15 @@ export default function RestorePage() {
             {!blob && (
               <label className="text-sm text-ink-600">
                 Backup code
-                <textarea value={blob} onChange={(e) => setBlob(e.target.value.trim())} rows={3} placeholder="Paste the code from your backup file (starts with vb1.)" className="input mt-1 font-mono text-xs" />
+                <textarea value={blob} onChange={(e) => setBlob(e.target.value.trim().replace(/^https?:\/\/\S*#/, ""))} rows={3} placeholder="Or paste the link or code from your backup file" className="input mt-1 font-mono text-xs" />
               </label>
+            )}
+            {!blob && (
+              <ol className="list-decimal space-y-1 rounded-xl bg-violet-50 p-3 pl-8 text-sm text-violet-900">
+                <li>On the phone that has your shop, open Settings and find &quot;Back up your shop&quot;.</li>
+                <li>Choose a passcode, then scan the code it shows with this phone, or open its link here.</li>
+                <li>Type the same passcode on this screen.</li>
+              </ol>
             )}
             {blob && <div className="rounded-xl bg-violet-50 p-3 text-sm text-violet-900">Backup found. Type your passcode to open it.</div>}
             <input type="password" value={pass} onChange={(e) => setPass(e.target.value)} placeholder="Your passcode" className="input" autoComplete="current-password" />

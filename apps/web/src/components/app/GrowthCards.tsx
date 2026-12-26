@@ -210,7 +210,7 @@ export function ReferralCard({ shop, name }: { shop: string; name: string }) {
   );
 }
 
-/// After a few sales the shop has something to lose, so nudge a backup.
+/// From the first sale the shop has something to lose, so nudge a backup.
 export function BackupNudge({ sales, isDevice }: { sales: number; isDevice: boolean }) {
   const [backedUp, setBackedUp] = useState(true);
   useEffect(() => {
@@ -220,11 +220,11 @@ export function BackupNudge({ sales, isDevice }: { sales: number; isDevice: bool
       setBackedUp(true);
     }
   }, []);
-  if (!isDevice || backedUp || sales < 3) return null;
+  if (!isDevice || backedUp || sales < 1) return null;
   return (
-    <a href="/dashboard/settings" className="flex items-center justify-between gap-3 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
+    <a href="/dashboard/settings#backup" className="flex items-center justify-between gap-3 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
       <span>
-        <b>Back up your shop.</b> You have {sales} sales on record. If this phone is lost, a backup brings your shop back in one minute.
+        <b>Back up your shop.</b> You have {sales} {sales === 1 ? "sale" : "sales"} on record. If this phone is lost, a backup brings your shop back in one minute.
       </span>
       <span className="shrink-0 font-semibold">Back up ›</span>
     </a>
@@ -271,6 +271,7 @@ export function BackupCard() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [showRaw, setShowRaw] = useState(false);
+  const [copied, setCopied] = useState(false);
   const problem = pass ? passcodeProblem(pass) : null;
 
   async function make() {
@@ -304,10 +305,10 @@ export function BackupCard() {
 
   return (
     <Card>
-      <h2 className="font-semibold">Back up your shop 🔐</h2>
+      <h2 id="backup" className="scroll-mt-24 font-semibold">Back up your shop, or open it on another phone or computer 🔐</h2>
       <p className="mt-1 text-sm text-ink-500">
-        Your shop key lives on this phone. Make a backup so a lost or broken phone never means a lost shop. The backup is locked with a passcode only you know, and Veriga
-        never sees it.
+        Your shop key lives on this phone. One backup does two jobs: it brings your shop back if this phone is lost, and it opens your shop on your own second phone or
+        computer, so you can check sales when you are away. It is locked with a passcode only you know, and Veriga never sees it.
       </p>
       {!blob ? (
         <div className="mt-4 grid gap-3 sm:max-w-md">
@@ -327,17 +328,24 @@ export function BackupCard() {
           </div>
           <div className="space-y-3 text-sm text-ink-600">
             <p>
-              <b>Moving to a new phone?</b> Scan this with the new phone&apos;s camera, then type your passcode there.
+              <b>On another phone:</b> scan this with its camera, then type your passcode there. This phone keeps working too.
+            </p>
+            <p>
+              <b>On a computer:</b> copy the link, open it there, then type your passcode.
             </p>
             <p>
               <b>Keeping it safe?</b> Download the backup file and keep it somewhere other than this phone, like your email or a memory card.
             </p>
             <div className="flex flex-wrap gap-2">
               <Button onClick={download}>Download backup file</Button>
+              <Button variant="secondary" onClick={() => void navigator.clipboard?.writeText(restoreLink(blob)).then(() => setCopied(true), () => undefined)}>
+                {copied ? "Link copied" : "Copy link"}
+              </Button>
               <Button variant="ghost" onClick={() => setBlob(null)}>
                 Done
               </Button>
             </div>
+            <p className="text-xs text-ink-400">Never send the link and the passcode together. Anyone with both controls your shop. For a sales rep, use &quot;Add a cashier&quot; instead.</p>
           </div>
         </div>
       )}

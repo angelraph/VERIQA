@@ -10,6 +10,8 @@ import { Card } from "@/components/ui";
 import { Bars } from "@/components/Sparkline";
 import { WhatsAppButton } from "@/components/WhatsAppIcon";
 import { AlertsCard } from "@/components/app/GrowthCards";
+import { QuickSalesCard, SellersCard } from "@/components/app/QuickSales";
+import { useQuickSales } from "@/lib/quickSales";
 
 export default function TodayPage() {
   return (
@@ -26,23 +28,38 @@ function hourLabel(h: number) {
 }
 
 function Today() {
-  const { id, m } = useShop();
+  const { id, m, sales } = useShop();
+  const quick = useQuickSales(id);
   const money = useMoney();
   const q = useQuery({ queryKey: ["today", id.address], queryFn: () => fetchToday(id.address!), enabled: Boolean(id.address), refetchInterval: 20_000 });
   const d = q.data;
-  const taken = d ? money.total(d.today.volumeUSD, d.today.typed) : "";
+  // Sales the shop saved itself are added to the day, and always shown apart
+  // from the ones a customer confirmed.
+  const midnight = new Date().setHours(0, 0, 0, 0);
+  const dayBefore = new Date(midnight).setDate(new Date(midnight).getDate() - 1);
+  const live = quick.all.filter((s) => !s.cancelledAt);
+  const at = (s: { timestamp: string }) => new Date(s.timestamp).getTime();
+  const own = live.filter((s) => at(s) >= midnight);
+  const ownBefore = live.filter((s) => at(s) >= dayBefore && at(s) < midnight);
+  const usdOf = (xs: typeof own) => xs.reduce((a, s) => a + s.amountUSD, 0);
+  const ownTotal = own.reduce((a, s) => a + money.of(s), 0);
+  const confirmed = d ? money.total(d.today.volumeUSD, d.today.typed) : "";
+  const taken = d ? money.label(money.totalOf(d.today.volumeUSD, d.today.typed) + ownTotal) : "";
+  const count = (d?.today.sales ?? 0) + own.length;
+  const before = d ? d.yesterday.volumeUSD + usdOf(ownBefore) : 0;
+  const ownOn = (date: string) => live.filter((s) => new Date(s.timestamp).toLocaleDateString("en-CA") === date).length;
   const owed = d ? money.total(d.owed.amountUSD, d.owed.typed) : "";
-  const change = d && d.yesterday.volumeUSD > 0 ? Math.round(((d.today.volumeUSD - d.yesterday.volumeUSD) / d.yesterday.volumeUSD) * 100) : null;
+  const change = d && before > 0 ? Math.round(((d.today.volumeUSD + usdOf(own) - before) / before) * 100) : null;
 
   function share() {
     if (!d) return;
     const lines = [
       `📊 ${m.profile.name}, today on Veriga`,
-      `🧾 ${d.today.sales} sale${d.today.sales === 1 ? "" : "s"}, ${taken}`,
+      `🧾 ${count} sale${count === 1 ? "" : "s"}, ${taken}`,
       `🙋 ${d.today.customers} customer${d.today.customers === 1 ? "" : "s"} (${d.today.newCustomers} new)`,
       d.today.bestHour !== null ? `⏰ Busiest around ${hourLabel(d.today.bestHour)}` : null,
       d.owed.count ? `📒 ${d.owed.count} still owe ${owed}` : null,
-      `Every sale is confirmed by the customer and saved on QIE.`,
+      own.length ? `✅ ${d.today.sales} confirmed by the customer, ${own.length} recorded by the shop.` : `Every sale is confirmed by the customer and saved on QIE.`,
     ].filter(Boolean);
     shareText(lines.join("\n"), `${siteOrigin()}/m/${m.qieName ?? id.address}`);
   }
@@ -62,13 +79,23 @@ function Today() {
         <div className="mt-1 font-display text-5xl font-extrabold tabular-nums">{d ? taken : <span className="skeleton inline-block h-12 w-40" />}</div>
         {d && (
           <div className="mt-2 text-sm text-ink-600">
-            {d.today.sales} sale{d.today.sales === 1 ? "" : "s"}
+            {count} sale{count === 1 ? "" : "s"}
             {change !== null && (
               <span className={`ml-2 font-semibold ${change >= 0 ? "text-mint-600" : "text-rose-600"}`}>
                 {change >= 0 ? "▲" : "▼"} {Math.abs(change)}% vs yesterday
               </span>
             )}
-            {change === null && d.yesterday.sales === 0 && <span className="ml-2 text-ink-400">No sales yesterday</span>}
+            {change === null && d.yesterday.sales + ownBefore.length === 0 && <span className="ml-2 text-ink-400">No sales yesterday</span>}
+          </div>
+        )}
+        {d && own.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-ink-600">
+            <span>
+              <b>{confirmed}</b> confirmed by customers
+            </span>
+            <span>
+              <b>{money.label(ownTotal)}</b> recorded by the shop
+            </span>
           </div>
         )}
       </Card>
@@ -85,11 +112,11 @@ function Today() {
       <Card>
         <h2 className="font-semibold">Last 7 days</h2>
         <div className="mt-4">
-          <Bars values={(d?.week ?? []).map((w) => ({ label: new Date(w.date + "T12:00:00").toLocaleDateString(undefined, { weekday: "short" }), value: w.sales }))} height={110} />
+          <Bars values={(d?.week ?? []).map((w) => ({ label: new Date(w.date + "T12:00:00").toLocaleDateString(undefined, { weekday: "short" }), value: w.sales + ownOn(w.date) }))} height={110} />
         </div>
       </Card>
 
-      {d && d.today.sales === 0 && (
+      {d && count === 0 && !quick.locked && (
         <Card>
           <h2 className="font-semibold">No sales recorded yet today</h2>
           <p className="mt-1 text-sm text-ink-500">Put your poster where customers pay, so every sale gets confirmed even when you are busy.</p>
@@ -103,6 +130,9 @@ function Today() {
           </div>
         </Card>
       )}
+
+      <SellersCard sales={sales} quick={quick} since={midnight} />
+      {(quick.locked || quick.all.some((s) => at(s) >= midnight)) && <QuickSalesCard id={id} quick={quick} since={midnight} />}
 
       <AlertsCard signer={id} />
     </div>

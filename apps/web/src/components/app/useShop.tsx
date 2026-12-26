@@ -51,6 +51,12 @@ export function ShopGate({ children }: { children: ReactNode }) {
           </Link>
           <ConnectWalletButton />
         </div>
+        <p className="mt-6 text-sm text-ink-500">
+          Is your shop already on another phone?{" "}
+          <Link href="/restore" className="link">
+            Open it on this one
+          </Link>
+        </p>
       </div>
     );
   }

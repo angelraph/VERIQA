@@ -1,0 +1,110 @@
+import type { QuickSale } from "@prisma/client";
+import { Router, type Response } from "express";
+import { db } from "../db";
+import { verifyAction } from "../growth/auth";
+import { checkDebtAmount } from "../growth/saleLocal";
+import { baseUnitsToUSD } from "../trust/deriveInputs";
+import { getRates } from "./fx";
+
+/// Sales the shop saves by itself, for a customer with no smartphone or no
+/// time to scan. They are the shop's own notes: private, not on QIE, and never
+/// part of the trust score, statements or public numbers, because no customer
+/// confirmed them.
+export const quickRouter = Router();
+
+const bad = (res: Response, status: number, error: string) => res.status(status).json({ error });
+const MAX_UNITS = 5_000n * 1_000_000n;
+/// A sale saved from its QR screen uses the QR's own 64-letter reference, so if
+/// the customer still scans it, it is counted once, as confirmed.
+const ID = /^([0-9a-f]{32}|[0-9a-f]{64})$/;
+const REF = /^0x[0-9a-f]{64}$/;
+const WEEK_MS = 7 * 86_400_000;
+const PAGE = 1000;
+
+const sellerName = (raw: unknown) => (typeof raw === "string" ? raw.trim().slice(0, 40) : "") || null;
+
+/// A phone that was offline sends its sales later, with the time they happened.
+function soldAt(raw: unknown): Date {
+  const now = Date.now();
+  return typeof raw === "number" && raw <= now && raw > now - WEEK_MS ? new Date(raw) : new Date(now);
+}
+
+const view = (q: QuickSale) => ({
+  id: q.id,
+  amountUSD: baseUnitsToUSD(q.amount),
+  local: q.localCurrency && q.localAmount !== null ? { currency: q.localCurrency, amount: q.localAmount } : null,
+  seller: q.seller,
+  timestamp: q.createdAt,
+  cancelledAt: q.cancelledAt,
+});
+
+quickRouter.post("/", async (req, res) => {
+  const v = await verifyAction(req.body, "quick.create");
+  if (!v.ok) return bad(res, 401, v.reason);
+  if (!(await db.merchant.findUnique({ where: { wallet: v.signer }, select: { wallet: true } }))) return bad(res, 403, "only a registered shop can save a sale");
+  const p = v.payload as { id?: unknown; amount?: unknown; local?: unknown; seller?: unknown; at?: unknown };
+  if (typeof p.id !== "string" || !ID.test(p.id)) return bad(res, 400, "bad id");
+  let units: bigint;
+  try {
+    units = BigInt(String(p.amount));
+  } catch {
+    return bad(res, 400, "bad amount");
+  }
+  if (units <= 0n || units > MAX_UNITS) return bad(res, 400, "amount must be between $0 and $5,000");
+  const local = p.local ? checkDebtAmount(p.local, units, (await getRates())?.rates ?? {}) : null;
+  // The same sale sent twice, on a slow network, is saved once.
+  const sale = await db.quickSale.upsert({
+    where: { id: p.id },
+    update: {},
+    create: { id: p.id, merchantWallet: v.signer, amount: units.toString(), localCurrency: local?.currency, localAmount: local?.amount, seller: sellerName(p.seller), createdAt: soldAt(p.at) },
+  });
+  if (sale.merchantWallet !== v.signer) return bad(res, 409, "that id is taken, try again");
+  res.json({ sale: view(sale) });
+});
+
+/// Signed, because only the shop may see these.
+quickRouter.post("/list", async (req, res) => {
+  const v = await verifyAction(req.body, "quick.list");
+  if (!v.ok) return bad(res, 401, v.reason);
+  const p = v.payload as { page?: unknown } | null;
+  const page = Number.isInteger(p?.page) && Number(p?.page) > 0 ? Math.min(Number(p?.page), 1000) : 0;
+  const sales = await db.quickSale.findMany({ where: { merchantWallet: v.signer }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], skip: page * PAGE, take: PAGE });
+  const fromQr = sales.filter((s) => s.id.length === 64).map((s) => `0x${s.id}`);
+  const [confirmed, named] = await Promise.all([
+    fromQr.length ? db.payment.findMany({ where: { merchantWallet: v.signer, invoiceRef: { in: fromQr } }, select: { invoiceRef: true } }) : [],
+    db.saleSeller.findMany({ where: { merchantWallet: v.signer }, orderBy: { createdAt: "desc" }, take: 1000, select: { saleRef: true, seller: true } }),
+  ]);
+  const done = new Set(confirmed.map((c) => c.invoiceRef));
+  res.json({
+    sales: sales.filter((s) => !done.has(`0x${s.id}`)).map(view),
+    sellers: Object.fromEntries(named.map((n) => [n.saleRef, n.seller])),
+    more: sales.length === PAGE,
+  });
+});
+
+/// A cashier's phone names who is selling when it shows a confirmation QR.
+quickRouter.post("/seller", async (req, res) => {
+  const v = await verifyAction(req.body, "seller.set");
+  if (!v.ok) return bad(res, 401, v.reason);
+  if (!(await db.merchant.findUnique({ where: { wallet: v.signer }, select: { wallet: true } }))) return bad(res, 403, "only a registered shop can do this");
+  const p = v.payload as { saleRef?: unknown; seller?: unknown };
+  const saleRef = typeof p.saleRef === "string" ? p.saleRef.toLowerCase() : "";
+  const seller = sellerName(p.seller);
+  if (!REF.test(saleRef) || !seller) return bad(res, 400, "bad sale or name");
+  const id = `${v.signer}:${saleRef}`.toLowerCase();
+  await db.saleSeller.upsert({ where: { id }, update: {}, create: { id, merchantWallet: v.signer, saleRef, seller } });
+  res.json({ ok: true });
+});
+
+/// Takes a mistake out of the totals. It stays in the list as removed, so an
+/// owner can see when a cashier removes a sale.
+quickRouter.post("/:id/cancel", async (req, res) => {
+  const v = await verifyAction(req.body, "quick.cancel");
+  if (!v.ok) return bad(res, 401, v.reason);
+  if ((v.payload as { id?: unknown } | null)?.id !== req.params.id) return bad(res, 404, "not found");
+  const mine = { id: req.params.id, merchantWallet: v.signer };
+  await db.quickSale.updateMany({ where: { ...mine, cancelledAt: null }, data: { cancelledAt: new Date() } });
+  const sale = await db.quickSale.findFirst({ where: mine });
+  if (!sale) return bad(res, 404, "not found");
+  res.json({ sale: view(sale) });
+});

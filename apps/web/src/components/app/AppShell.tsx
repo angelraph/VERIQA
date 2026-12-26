@@ -10,6 +10,7 @@ import { useMerchant } from "@/lib/useMerchant";
 import { useLang } from "@/lib/i18n";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { CurrencySwitch } from "@/components/app/CurrencySwitch";
+import { useSendWaiting } from "@/lib/quickSales";
 import { isStaffDevice, getStaffName, signOutDevice } from "@/lib/deviceKey";
 
 const ICONS: Record<string, ReactNode> = {
@@ -68,6 +69,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const id = useIdentity();
   const m = useMerchant(id.address);
+  useSendWaiting(id);
   const { t } = useLang();
   const isActive = (href: string, exact?: boolean) => (exact ? path === href : path === href || path.startsWith(href + "/"));
 

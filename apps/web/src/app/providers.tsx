@@ -5,7 +5,7 @@ import { WagmiProvider } from "wagmi";
 import { useState, type ReactNode } from "react";
 import { wagmiConfig } from "@/lib/wagmi";
 import { useErrorReports } from "@/lib/reportError";
-import { useServiceWorker } from "@/components/InstallApp";
+import { InstallPopup, useServiceWorker } from "@/components/InstallApp";
 
 export function Providers({ children }: { children: ReactNode }) {
   const [queryClient] = useState(() => new QueryClient());
@@ -14,7 +14,10 @@ export function Providers({ children }: { children: ReactNode }) {
 
   return (
     <WagmiProvider config={wagmiConfig}>
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      <QueryClientProvider client={queryClient}>
+        {children}
+        <InstallPopup />
+      </QueryClientProvider>
     </WagmiProvider>
   );
 }

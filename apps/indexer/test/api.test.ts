@@ -335,6 +335,67 @@ describe("growth endpoints", () => {
     expect(list.body.debts.map((d: { id: string }) => d.id)).toEqual(expect.arrayContaining([mistake, agreed])); // still in the history
   });
 
+  describe("a sale saved without the customer", () => {
+    const save = async (key: `0x${string}`, id: string, amount: string, local?: unknown) => request(app).post("/api/growth/quick").send(await signed(key, "quick.create", { id, amount, local }));
+    const list = async (key: `0x${string}`) => (await request(app).post("/api/growth/quick/list").send(await signed(key, "quick.list", {}))).body.sales;
+    const cancel = async (key: `0x${string}`, id: string) => request(app).post(`/api/growth/quick/${id}/cancel`).send(await signed(key, "quick.cancel", { id }));
+    const id = "9a".repeat(16);
+
+    it("is saved once, privately, and never counts as confirmed", async () => {
+      const before = [await request(app).get("/api/traction"), await request(app).get(`/api/merchants/${shop}`), await request(app).get(`/api/growth/today/${shop}?tz=0`)].map((r) => JSON.stringify([r.body.organic, r.body.scoreBreakdown, r.body.today]));
+      expect((await save(shopKey, id, "3500000", { currency: "USD", amount: 3.5 })).status).toBe(200);
+      expect((await save(shopKey, id, "3500000")).status).toBe(200); // a retry
+      const mine = await list(shopKey);
+      expect(mine).toHaveLength(1);
+      expect(mine[0]).toMatchObject({ id, amountUSD: 3.5, local: { currency: "USD", amount: 3.5 }, cancelledAt: null });
+      expect(await list(customerKey)).toEqual([]);
+      const after = [await request(app).get("/api/traction"), await request(app).get(`/api/merchants/${shop}`), await request(app).get(`/api/growth/today/${shop}?tz=0`)].map((r) => JSON.stringify([r.body.organic, r.body.scoreBreakdown, r.body.today]));
+      expect(after).toEqual(before);
+    });
+
+    it("refuses strangers, bad amounts and another shop's id", async () => {
+      expect((await save(customerKey, "9b".repeat(16), "1000000")).status).toBe(403);
+      for (const amount of ["0", "-5", "5000000001", "abc"]) expect((await save(shopKey, "9c".repeat(16), amount)).status).toBe(400);
+      expect((await save(shopKey, "short", "1000000")).status).toBe(400);
+      expect((await cancel(customerKey, id)).status).toBe(404);
+      expect((await list(shopKey))[0].cancelledAt).toBeNull();
+    });
+
+    it("counts a sale once when the customer scans it after all, and names the cashier", async () => {
+      const ref = "5c".repeat(32);
+      const yesterday = Date.now() - 86_400_000;
+      const create = async (rid: string, extra: object) => request(app).post("/api/growth/quick").send(await signed(shopKey, "quick.create", { id: rid, amount: "2000000", ...extra }));
+      expect((await create(ref, { seller: "Amaka" })).status).toBe(200);
+      const late = await create("9d".repeat(16), { seller: " Bola ", at: yesterday });
+      expect(late.body.sale.seller).toBe("Bola");
+      expect(new Date(late.body.sale.timestamp).getTime()).toBe(yesterday);
+      expect(new Date((await create("9e".repeat(16), { at: Date.now() + 9e8 })).body.sale.timestamp).getTime()).toBeLessThanOrEqual(Date.now());
+      expect((await list(shopKey)).map((s: { id: string }) => s.id)).toContain(ref);
+
+      const name = async (key: `0x${string}`, saleRef: string) => request(app).post("/api/growth/quick/seller").send(await signed(key, "seller.set", { saleRef, seller: "Amaka" }));
+      expect((await name(customerKey, `0x${ref}`)).status).toBe(403);
+      expect((await name(shopKey, "nope")).status).toBe(400);
+      expect((await name(shopKey, `0x${ref}`)).status).toBe(200);
+
+      const { privateKeyToAccount } = await import("viem/accounts");
+      await db.payment.create({
+        data: { receiptId: "gq", merchantWallet: shop, payer: privateKeyToAccount(customerKey).address, amount: "2000000", invoiceRef: `0x${ref}`, timestamp: new Date(), txHash: "0xgq", blockNumber: "202", tier: 1, method: 2 },
+      });
+      const after = (await request(app).post("/api/growth/quick/list").send(await signed(shopKey, "quick.list", {}))).body;
+      expect(after.sales.map((s: { id: string }) => s.id)).not.toContain(ref);
+      expect(after.sellers[`0x${ref}`]).toBe("Amaka");
+      await db.payment.delete({ where: { receiptId: "gq" } });
+      await db.quickSale.deleteMany({ where: { id: { not: id } } });
+    });
+
+    it("keeps a removed sale in the list, marked", async () => {
+      const first = await cancel(shopKey, id);
+      expect(first.body.sale.cancelledAt).toBeTruthy();
+      expect((await cancel(shopKey, id)).body.sale.cancelledAt).toBe(first.body.sale.cancelledAt);
+      expect(await list(shopKey)).toHaveLength(1);
+    });
+  });
+
   describe("bring a friend", () => {
     const keys = { ada: `0x${"a1".repeat(32)}`, ben: `0x${"b2".repeat(32)}`, cee: `0x${"c3".repeat(32)}` } as const;
     const wallet = async (k: `0x${string}`) => (await import("viem/accounts")).privateKeyToAccount(k).address;
