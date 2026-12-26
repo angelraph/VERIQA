@@ -44,6 +44,9 @@ const NAV = [
 
 const MOBILE = ["/dashboard", "/dashboard/today", "/sell", "/dashboard/debts", "/dashboard/settings"];
 
+/// Someone with no shop, looking at what they bought or are owed.
+const VISITOR = ["/me/receipts", "/me/owed", "/dashboard"];
+
 /// Pages that list sales. Capital and the pool stay in dollars, because advances
 /// are paid out and repaid in dollars.
 const SHOWS_SALES = ["/dashboard", "/dashboard/today", "/dashboard/sales", "/dashboard/customers", "/dashboard/debts", "/dashboard/statements", "/me/receipts", "/me/owed"];
@@ -83,7 +86,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [staff.isStaff, path, router]);
 
   const nav = staff.isStaff ? NAV.filter((n) => STAFF_HREFS.includes(n.href)) : NAV;
-  const mobileHrefs = staff.isStaff ? STAFF_HREFS : MOBILE;
+  const visitor = path.startsWith("/me/") && !m.loading && !m.registered;
+  const mobileHrefs = staff.isStaff ? STAFF_HREFS : visitor ? VISITOR : MOBILE;
 
   function endShift() {
     signOutDevice();

@@ -74,9 +74,9 @@ export function DebtRow({
 
   return (
     <li className="px-5 py-3 sm:px-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2 font-medium">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
             {name}
             {d.confirmedAt ? <Badge tone="mint">Confirmed by {supplier ? "supplier" : "customer"}</Badge> : d.disputedAt ? <Badge tone="rose">Says it isn&apos;t right</Badge> : <Badge>Not confirmed</Badge>}
             {isLate(d) && <Badge tone="amber">Late</Badge>}
@@ -88,7 +88,7 @@ export function DebtRow({
           </div>
           {discount > 0 && <div className="mt-0.5 text-xs font-medium text-mint-700">{show(discount)} off if all is paid by then</div>}
         </div>
-        <div className="text-right">
+        <div className="shrink-0 text-right">
           <div className="font-semibold tabular-nums">{show(d.balance)}</div>
           {d.paid > 0 && (
             <div className="text-xs tabular-nums text-ink-500">

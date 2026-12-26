@@ -89,7 +89,7 @@ export default function OwedPage() {
                     <span className="min-w-0">
                       <span className="block font-medium">{shop}</span>
                       <span className="block text-xs text-ink-500">
-                        {[d.note, d.dueAt && t("d.due").replace("{date}", dueDate(d.dueAt))].filter(Boolean).join(", ")}
+                        {[d.note, d.dueAt && t("d.due").replace("{date}", dueDate(d.dueAt))].filter(Boolean).join(" · ")}
                       </span>
                     </span>
                     <span className="shrink-0 font-semibold tabular-nums">{formatTyped({ currency: d.currency, amount: d.balance })} ›</span>
