@@ -144,6 +144,9 @@ export function DebtRow({
             {tooMuch ? `${supplier ? "You only owe" : "They only owe"} ${show(canPay)}${discount ? " with the discount" : ""}.` : n === canPay ? `This clears the whole debt.${discount ? ` ${show(discount)} is taken off for paying on time.` : ""}` : n > 0 ? `${show(left)} will be left.` : "Type the amount."}
             {supplier && !tooMuch && n > 0 ? " It counts once they confirm it." : ""}
           </p>
+          {!supplier && (
+            <p className="mt-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Paid by transfer? Check your own bank app first. Alerts and screenshots can be fake.</p>
+          )}
           <Button className="mt-3" loading={busy} disabled={!(n > 0) || tooMuch} onClick={pay}>
             Save payment
           </Button>

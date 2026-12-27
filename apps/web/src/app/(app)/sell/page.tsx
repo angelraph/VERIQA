@@ -23,6 +23,7 @@ const cashier = () => (isStaffDevice() ? getStaffName() ?? undefined : undefined
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"];
 const CASH_CAP_UNITS = 5_000_000_000n;
+const PAID_BY_KEY = "veriga.paidBy";
 const BROKEN_KEY = "veriga.walletTypedSigBroken";
 
 export default function SellPage() {
@@ -50,11 +51,20 @@ function Sell() {
   const [approvedTx, setApprovedTx] = useState<string | null>(null);
   const [quick, setQuick] = useState<{ id: string; label: string; state: "sent" | "waiting" | "removed" } | null>(null);
   const [saving, setSaving] = useState(false);
+  // For a bank transfer the seller first checks their own bank app, because
+  // fake alerts and screenshots look real. Holds what they were about to do.
+  const [paidBy, setPaidBy] = useState<"cash" | "transfer">("cash");
+  const [checking, setChecking] = useState<(() => Promise<void>) | null>(null);
   useEffect(() => {
     setOrigin(window.location.origin);
     // The Capital page links here with ?mode=crypto when a shop is collecting
     // crypto-paid sales toward its first advance.
     if (new URLSearchParams(window.location.search).get("mode") === "crypto") setMode("crypto");
+    try {
+      if (localStorage.getItem(PAID_BY_KEY) === "transfer") setPaidBy("transfer");
+    } catch {
+      // Private browsing: start with cash.
+    }
   }, []);
 
   const localAmount = Number(entry || "0");
@@ -88,7 +98,18 @@ function Sell() {
       ? { amountUSD: Number(offer.amount) / 1e6, txHash: approvedTx ?? ("" as string) }
       : undefined);
 
+  function choosePaidBy(x: "cash" | "transfer") {
+    setPaidBy(x);
+    try {
+      localStorage.setItem(PAID_BY_KEY, x);
+    } catch {
+      // It still works for this sale.
+    }
+  }
+  const afterCheck = (go: () => Promise<void>) => (paidBy === "transfer" ? setChecking(() => go) : void go());
+
   function reset() {
+    setChecking(null);
     setQuick(null);
     setOffer(null);
     setApprovedTx(null);
@@ -233,7 +254,7 @@ function Sell() {
               }}
               className={`rounded-full px-3.5 py-1.5 font-medium transition ${mode === x ? "bg-ink-900 text-white" : "text-ink-500"}`}
             >
-              {x === "cash" ? t("sell.cash") : t("sell.crypto")}
+              {x === "cash" ? t("sell.cashTab") : t("sell.crypto")}
             </button>
           ))}
         </div>
@@ -331,6 +352,29 @@ function Sell() {
               </p>
             </Card>
           </motion.div>
+        ) : checking ? (
+          <motion.div key="check" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+            <Card className="text-center">
+              <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-amber-50 text-3xl" aria-hidden>
+                🏦
+              </div>
+              <h2 className="mt-4 text-xl font-bold">{t("sell.checkTitle")}</h2>
+              <div className="mt-1 font-display text-4xl font-bold">{amountLabel}</div>
+              <p className="mt-3 text-sm leading-6 text-ink-600">{t("sell.checkNote")}</p>
+              <Button
+                className="mt-6 w-full py-4 text-base"
+                onClick={() => {
+                  setChecking(null);
+                  void checking();
+                }}
+              >
+                {t("sell.checkYes")}
+              </Button>
+              <Button variant="secondary" className="mt-2 w-full py-4 text-base" onClick={() => setChecking(null)}>
+                {t("sell.checkNo")}
+              </Button>
+            </Card>
+          </motion.div>
         ) : (
           <motion.div key="pad" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
             <Card>
@@ -351,6 +395,15 @@ function Sell() {
               <div className="h-5 text-right text-sm text-ink-400">
                 {money.currency !== "USD" && usd ? `about ${formatUSD(usd)}` : money.currency !== "USD" && !money.rate ? t("sell.rate") : ""}
               </div>
+              {mode === "cash" && (
+                <div className="mt-3 grid grid-cols-2 gap-1 rounded-full bg-canvas p-1 text-sm ring-1 ring-ink-200" role="group" aria-label={t("sell.paidBy")}>
+                  {(["cash", "transfer"] as const).map((x) => (
+                    <button key={x} aria-pressed={paidBy === x} onClick={() => choosePaidBy(x)} className={`rounded-full py-2 font-medium transition ${paidBy === x ? "bg-white text-ink-900 shadow-card" : "text-ink-500"}`}>
+                      {x === "cash" ? t("sell.cash") : t("sell.transfer")}
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="mt-4 grid grid-cols-3 gap-2">
                 {KEYS.map((k) => (
                   <button key={k} onClick={() => press(k)} className="h-16 rounded-2xl bg-canvas text-2xl font-semibold text-ink-900 ring-1 ring-ink-200/70 transition active:scale-95 active:bg-violet-50">
@@ -377,10 +430,10 @@ function Sell() {
               )}
               {mode === "cash" ? (
                 <div className="mt-4 grid gap-2">
-                  <Button className="w-full py-4 text-base" disabled={units === 0n || units > CASH_CAP_UNITS || saving} loading={busy} onClick={createCashQr}>
+                  <Button className="w-full py-4 text-base" disabled={units === 0n || units > CASH_CAP_UNITS || saving} loading={busy} onClick={() => afterCheck(createCashQr)}>
                     {t("sell.showQr")}
                   </Button>
-                  <Button variant="secondary" className="w-full py-4 text-base" disabled={units === 0n || units > CASH_CAP_UNITS || busy} loading={saving} onClick={saveWithoutScan}>
+                  <Button variant="secondary" className="w-full py-4 text-base" disabled={units === 0n || units > CASH_CAP_UNITS || busy} loading={saving} onClick={() => afterCheck(saveWithoutScan)}>
                     {t("sell.quick")}
                   </Button>
                 </div>

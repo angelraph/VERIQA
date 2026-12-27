@@ -22,6 +22,11 @@ export const FAQ_ITEMS: FaqItem[] = [
   },
   {
     group: "Getting started",
+    q: "Can Veriga stop fake transfer alerts?",
+    a: "It reminds you at the right moment. When you choose Transfer, Veriga asks you to look in your own bank app before you save the sale. Veriga can't see your bank account, so only your own bank app can tell you the money is really there.",
+  },
+  {
+    group: "Getting started",
     q: "Can I check my shop's sales when I'm not there?",
     a: "Yes. In Settings, make a backup and open it on your own second phone or computer with your passcode. You'll see each day's sales there. For a sales rep, use \"Add a cashier\": their phone only shows Sell and Today, and their name appears beside what they sold.",
   },
