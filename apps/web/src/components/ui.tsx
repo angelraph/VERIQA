@@ -67,7 +67,7 @@ export function Stat({ label, value, hint, trend }: { label: string; value: Reac
     <div className="surface p-4 sm:p-5">
       <div className="text-xs font-medium text-ink-500">{label}</div>
       <div className="mt-1.5 flex items-baseline gap-2">
-        <div className="font-display text-2xl font-bold tabular-nums text-ink-900">{value}</div>
+        <div className="font-display text-[clamp(1.05rem,5.2vw,1.5rem)] font-bold leading-8 tabular-nums text-ink-900">{value}</div>
         {trend !== undefined && Number.isFinite(trend) && (
           <span className={`text-xs font-semibold ${trend >= 0 ? "text-mint-600" : "text-rose-600"}`}>
             {trend >= 0 ? "▲" : "▼"} {Math.abs(Math.round(trend))}%

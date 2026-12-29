@@ -122,7 +122,28 @@ function Sales() {
             <Empty title="No sales match">Try a wider date range or clear the search.</Empty>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          {/* A phone is too narrow for the table, so each sale is one row that opens its receipt. */}
+          <ul className="divide-y divide-ink-100 md:hidden">
+            {shown.map((r) => (
+              <li key={r.receiptId}>
+                <Link href={`/receipt/${r.receiptId}`} className="block px-4 py-3 transition active:bg-canvas">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                    <span className="font-semibold tabular-nums text-ink-900">{money.label(money.of(r))}</span>
+                    <span className="text-xs text-ink-500">{new Date(r.timestamp).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</span>
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                    <TierBadge tier={r.tier} method={r.method} />
+                    <span className="text-xs text-ink-500">
+                      #{r.receiptId} · <span className="font-mono">{shorten(r.payer)}</span>
+                    </span>
+                  </div>
+                  {r.repaidToPoolUSD > 0 && <div className="mt-1 text-xs text-ink-500">{money.show(r.repaidToPoolUSD)} went to your advance</div>}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[720px] text-sm">
               <thead className="bg-canvas text-left text-xs text-ink-500">
                 <tr>
@@ -158,6 +179,7 @@ function Sales() {
               </tbody>
             </table>
           </div>
+          </>
         )}
         {rows.length > PAGE && (
           <div className="flex items-center justify-between border-t border-ink-100 px-5 py-3 text-sm">
