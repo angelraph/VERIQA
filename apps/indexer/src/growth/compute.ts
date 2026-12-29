@@ -86,15 +86,16 @@ export interface LeaderPayment {
 
 /// Shops of the week: ranked by distinct customers in the last 7 days, using
 /// the same organic rules as the traction page (no team wallets, no shop
-/// paying itself or another shop).
-export function weeklyLeaders(payments: LeaderPayment[], merchantWallets: string[], team: Set<string>, now = new Date(), limit = 10) {
-  const merchants = new Set(merchantWallets.map((w) => w.toLowerCase()));
+/// paying itself or another shop that was already open).
+export function weeklyLeaders(payments: LeaderPayment[], merchants: { wallet: string; createdAt: Date }[], team: Set<string>, now = new Date(), limit = 10) {
+  const openedAt = new Map(merchants.map((m) => [m.wallet.toLowerCase(), m.createdAt.getTime()]));
   const since = now.getTime() - 7 * DAY;
   const byShop = new Map<string, { customers: Set<string>; sales: number }>();
   for (const p of payments) {
     const m = p.merchantWallet.toLowerCase();
     const c = p.payer.toLowerCase();
-    if (p.timestamp.getTime() < since || team.has(m) || team.has(c) || c === m || merchants.has(c)) continue;
+    if (p.timestamp.getTime() < since || team.has(m) || team.has(c) || c === m) continue;
+    if (p.timestamp.getTime() >= (openedAt.get(c) ?? Infinity)) continue;
     const row = byShop.get(p.merchantWallet) ?? { customers: new Set<string>(), sales: 0 };
     row.customers.add(c);
     row.sales += 1;

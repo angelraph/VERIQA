@@ -232,7 +232,7 @@ The known limits are written down too. Customer keys can be invented, which is w
 
 ## How traction is counted
 
-The [traction page](https://veriga.xyz/traction) and [API](https://veriga.xyz/api/traction) count only organic activity. Team and test wallets listed in `TEAM_WALLETS`, merchants paying themselves, and payments where the payer is itself a registered merchant are left out and shown separately.
+The [traction page](https://veriga.xyz/traction) and [API](https://veriga.xyz/api/traction) count only organic activity. Team and test wallets listed in `TEAM_WALLETS`, merchants paying themselves, and payments where the payer was already a registered merchant at the time are left out and shown separately.
 
 ## License
 

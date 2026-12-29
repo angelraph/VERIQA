@@ -29,8 +29,9 @@ export function LiveTicker() {
       <LiveDot />
       {o ? (
         <span>
-          <span className="font-semibold text-ink-900">{o.receipts.toLocaleString()}</span> sales recorded by{" "}
-          <span className="font-semibold text-ink-900">{o.distinctCustomers.toLocaleString()}</span> real customers on QIE
+          <span className="font-semibold text-ink-900">{o.merchantsRegistered.toLocaleString()}</span> shops opened,{" "}
+          <span className="font-semibold text-ink-900">{o.receipts.toLocaleString()}</span> sales confirmed by{" "}
+          <span className="font-semibold text-ink-900">{o.distinctCustomers.toLocaleString()}</span> customers
         </span>
       ) : (
         <span>Live on QIE mainnet</span>

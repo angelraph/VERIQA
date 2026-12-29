@@ -44,7 +44,9 @@ export interface TractionPayment {
 }
 
 /// Organic = not a team wallet (as payer or merchant), and not a merchant paying
-/// itself or another registered merchant it might control.
+/// itself or another shop it might control. Only a wallet that was already a shop
+/// when it paid counts as one, so a customer who later opens a shop keeps the
+/// purchases they made before.
 export function computeTraction(
   payments: TractionPayment[],
   merchants: { wallet: string; createdAt: Date }[],
@@ -52,13 +54,14 @@ export function computeTraction(
   now = new Date(),
   flagged: Set<string> = new Set()
 ) {
-  const merchantSet = new Set(merchants.map((m) => m.wallet.toLowerCase()));
+  const openedAt = new Map(merchants.map((m) => [m.wallet.toLowerCase(), m.createdAt.getTime()]));
   const isOrganic = (p: TractionPayment) => {
     const payer = p.payer.toLowerCase();
     const merchant = p.merchantWallet.toLowerCase();
     if (team.has(payer) || team.has(merchant) || flagged.has(payer) || flagged.has(merchant)) return false;
-    if (payer === merchant || merchantSet.has(payer)) return false;
-    return true;
+    if (payer === merchant) return false;
+    const opened = openedAt.get(payer);
+    return opened === undefined || p.timestamp.getTime() < opened;
   };
 
   const organic = payments.filter(isOrganic);
@@ -122,7 +125,7 @@ export function computeTraction(
 
   return {
     organic: {
-      merchantsRegistered: [...merchantSet].filter((m) => !team.has(m) && !flagged.has(m)).length,
+      merchantsRegistered: [...openedAt.keys()].filter((m) => !team.has(m) && !flagged.has(m)).length,
       merchantsWithSales: merchantsWithSales.size,
       activeMerchants7d: activeMerchants7d.size,
       distinctCustomers: customers.size,
@@ -190,6 +193,6 @@ tractionRouter.get("/", async (_req, res) => {
     },
     generatedAt: new Date().toISOString(),
     method:
-      "Organic excludes team wallets (TEAM_WALLETS), wallets flagged for faked activity (FLAGGED_WALLETS), merchants paying themselves, and payments where the payer is itself a registered merchant.",
+      "Organic excludes team wallets (TEAM_WALLETS), wallets flagged for faked activity (FLAGGED_WALLETS), merchants paying themselves, and payments where the payer was already a registered merchant at the time.",
   });
 });

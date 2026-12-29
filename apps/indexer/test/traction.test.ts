@@ -47,6 +47,15 @@ describe("computeTraction", () => {
     expect(t.excluded.receipts).toBe(4);
   });
 
+  it("keeps what a customer bought before opening their own shop", () => {
+    const shops = [...merchants, { wallet: "0xC1", createdAt: new Date(NOW.getTime() - 86_400_000) }];
+    const t = computeTraction([p("0xM1", "0xC1", 10, 1, 3), p("0xM1", "0xC1", 7, 1, 0)], shops, new Set(), NOW);
+    expect(t.organic.receipts).toBe(1); // the first sale; the later one is shop to shop
+    expect(t.organic.attestedVolumeUSD).toBe(10);
+    expect(t.organic.distinctCustomers).toBe(1);
+    expect(t.excluded.receipts).toBe(1);
+  });
+
   it("builds a 30-day daily series ending today", () => {
     const t = computeTraction([p("0xM1", "0xC1", 10)], merchants, new Set(), NOW);
     expect(t.daily).toHaveLength(30);

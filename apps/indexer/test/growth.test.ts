@@ -87,7 +87,7 @@ describe("shops of the week", () => {
     const p = (m: string, c: string, t = recent) => ({ merchantWallet: m, payer: c, timestamp: t });
     const leaders = weeklyLeaders(
       [p("0xS1", "0xc1"), p("0xS1", "0xc1"), p("0xS2", "0xc1"), p("0xS2", "0xc2"), p("0xS2", "0xS1"), p("0xS3", "0xc9", old), p("0xT", "0xc3"), p("0xS1", "0xteam")],
-      ["0xS1", "0xS2", "0xS3", "0xT"],
+      ["0xS1", "0xS2", "0xS3", "0xT"].map((wallet) => ({ wallet, createdAt: old })),
       new Set(["0xt", "0xteam"]),
       now
     );

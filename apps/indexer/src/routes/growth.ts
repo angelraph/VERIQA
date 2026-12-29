@@ -108,10 +108,10 @@ growthRouter.get("/leaderboard", async (_req, res) => {
   const since = new Date(Date.now() - 7 * 86_400_000);
   const [payments, merchants] = await Promise.all([
     db.payment.findMany({ where: { timestamp: { gte: since } }, select: { merchantWallet: true, payer: true, timestamp: true } }),
-    db.merchant.findMany({ select: { wallet: true, profileURI: true, qieName: true } }),
+    db.merchant.findMany({ select: { wallet: true, createdAt: true, profileURI: true, qieName: true } }),
   ]);
   const byWallet = new Map(merchants.map((m) => [m.wallet, m]));
-  const leaders = weeklyLeaders(payments, merchants.map((m) => m.wallet), new Set([...teamWallets(), ...flaggedWallets()]));
+  const leaders = weeklyLeaders(payments, merchants, new Set([...teamWallets(), ...flaggedWallets()]));
   res.json({
     leaders: leaders.map((l, i) => {
       const m = byWallet.get(l.wallet);
