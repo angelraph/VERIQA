@@ -12,6 +12,13 @@ const keep = (req, res) => {
   caches.open(VERSION).then((c) => c.put(req, copy)).catch(() => undefined);
 };
 
+// A file lost on a weak network breaks the page, so ask again before giving up.
+const fetchFile = (req, tries = 2) =>
+  fetch(req).catch((e) => {
+    if (!tries) throw e;
+    return new Promise((r) => setTimeout(r, 600)).then(() => fetchFile(req, tries - 1));
+  });
+
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).catch(() => undefined));
   self.skipWaiting();
@@ -34,7 +41,7 @@ self.addEventListener("fetch", (event) => {
       caches.match(req).then(
         (hit) =>
           hit ||
-          fetch(req).then((res) => {
+          fetchFile(req).then((res) => {
             keep(req, res);
             return res;
           })
