@@ -202,7 +202,7 @@ export function friendlyError(msg: string): string {
     "signature, nonce or deadline invalid": "That request expired. Please try again.",
     InvalidMerchantSignature: "This QR wasn't signed by the shop. Ask the seller for a new one.",
     InvalidCustomerSignature: "Your confirmation couldn't be checked. Please scan the QR again.",
-    AmountTooLarge: "Cash sales are capped at $5,000 each.",
+    AmountTooLarge: "A customer can confirm up to $5,000. Save a bigger sale without scanning.",
   };
   for (const [k, v] of Object.entries(map)) if (msg.includes(k)) return v;
   return msg.split("\n")[0].slice(0, 220);

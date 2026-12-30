@@ -211,10 +211,29 @@ model QuickSale {
   localAmount    Float?
   /// The cashier's name, when a cashier's phone saved it.
   seller         String?
+  /// The sales person's own key, when someone on the team sold it.
+  memberWallet   String?
+  /// The customer confirmed it, and the owner's phone still has to save it on QIE.
+  confirmedAt    DateTime?
   createdAt      DateTime  @default(now())
   cancelledAt    DateTime?
 
   @@index([merchantWallet, createdAt])
+  @@index([memberWallet, createdAt])
+}
+
+/// Someone who sells for a shop from their own phone, with their own key. They
+/// ask, the owner approves, and the owner can remove them at any time.
+model TeamMember {
+  id             String    @id // shop:member, lower case
+  merchantWallet String
+  memberWallet   String
+  name           String
+  askedAt        DateTime  @default(now())
+  approvedAt     DateTime?
+  removedAt      DateTime?
+
+  @@index([merchantWallet])
 }
 
 /// Which cashier rang up a sale that the customer confirmed. Private to the
@@ -224,6 +243,11 @@ model SaleSeller {
   merchantWallet String
   saleRef        String
   seller         String
+  /// Set when a sales person made the QR with their own key: who, and for how much.
+  memberWallet   String?
+  amount         String?
+  localCurrency  String?
+  localAmount    Float?
   createdAt      DateTime @default(now())
 
   @@index([merchantWallet, createdAt])

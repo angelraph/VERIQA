@@ -1,5 +1,6 @@
 "use client";
 
+import { JoinRequests, TeamQuestion } from "@/components/app/Team";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useReadContract } from "wagmi";
@@ -128,6 +129,9 @@ function Overview() {
           </div>
         </div>
       </Reveal>
+
+      <JoinRequests id={id} />
+      <TeamQuestion />
 
       <div className="grid gap-5 lg:grid-cols-[1.5fr_1fr]">
         <Card>

@@ -5,13 +5,14 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { Logo } from "@/components/brand/Logo";
 import { ConnectWalletButton } from "@/components/ConnectWalletButton";
-import { useIdentity } from "@/lib/identity";
+import { useQuery } from "@tanstack/react-query";
 import { useMerchant } from "@/lib/useMerchant";
 import { useLang } from "@/lib/i18n";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { CurrencySwitch } from "@/components/app/CurrencySwitch";
 import { useSendWaiting } from "@/lib/quickSales";
 import { isStaffDevice, getStaffName, signOutDevice } from "@/lib/deviceKey";
+import { fetchMyState, leaveTeam, setMembership, useActor, useSaveTeamSales } from "@/lib/team";
 
 const ICONS: Record<string, ReactNode> = {
   home: <path d="M3 10.5 12 4l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5Z" />,
@@ -52,8 +53,8 @@ const VISITOR = ["/me/receipts", "/me/owed", "/dashboard"];
 /// are paid out and repaid in dollars.
 const SHOWS_SALES = ["/dashboard", "/dashboard/today", "/dashboard/sales", "/dashboard/customers", "/dashboard/debts", "/dashboard/statements", "/me/receipts", "/me/owed"];
 
-/// A cashier's phone only ever gets Sell and Today: it holds the shop's key,
-/// but has no business touching settings, statements or the lending side.
+/// A sales person's phone only ever gets Sell and Today: it has no business
+/// touching settings, statements or the lending side.
 const STAFF_HREFS = ["/dashboard/today", "/sell"];
 
 function Icon({ name }: { name: string }) {
@@ -67,16 +68,34 @@ function Icon({ name }: { name: string }) {
 export function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname() ?? "";
   const router = useRouter();
-  const id = useIdentity();
-  const m = useMerchant(id.address);
+  const { id, member, shop } = useActor();
+  const m = useMerchant(shop);
   useSendWaiting(id);
   const { t } = useLang();
   const isActive = (href: string, exact?: boolean) => (exact ? path === href : path === href || path.startsWith(href + "/"));
 
-  const [staff, setStaff] = useState<{ isStaff: boolean; name: string | null }>({ isStaff: false, name: null });
+  // Phones set up the older way, with a copy of the shop's key, still work.
+  const [cashier, setCashier] = useState<{ on: boolean; name: string | null }>({ on: false, name: null });
   useEffect(() => {
-    setStaff({ isStaff: isStaffDevice(), name: getStaffName() });
+    setCashier({ on: isStaffDevice(), name: getStaffName() });
   }, []);
+  const staff = { isStaff: Boolean(member) || cashier.on, name: member?.name ?? cashier.name };
+  useSaveTeamSales(id, m.registered && !member);
+
+  // The owner can remove someone from anywhere, so their phone keeps asking.
+  const mine = useQuery({
+    queryKey: ["team-me", id.address, member?.shop],
+    queryFn: () => fetchMyState(id, member!.shop),
+    enabled: Boolean(member && id.address),
+    refetchInterval: 300_000,
+    refetchOnWindowFocus: true,
+  });
+  const gone = member && (mine.data?.state === "removed" || mine.data?.state === "none");
+  useEffect(() => {
+    if (!gone) return;
+    setMembership(null);
+    router.replace("/join?removed=1");
+  }, [gone, router]);
 
   // A cashier's phone only has Sell and Today in the nav, but typing another
   // dashboard URL directly would otherwise still get there, so this also
@@ -92,7 +111,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   const mobileHrefs = staff.isStaff ? STAFF_HREFS : visitor ? VISITOR : MOBILE;
 
   function endShift() {
-    signOutDevice();
+    if (!window.confirm(t("tm.leaveAsk"))) return;
+    if (member) {
+      // Their own key and receipts stay on the phone. Only the shop goes.
+      void leaveTeam(id, member.shop).catch(() => undefined);
+      setMembership(null);
+    } else signOutDevice();
     router.push("/");
   }
 
@@ -106,7 +130,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
         {staff.isStaff ? (
           <div className="mx-3 mb-3 rounded-xl bg-violet-50 p-3 ring-1 ring-violet-200/60">
-            <div className="text-xs font-medium uppercase tracking-wide text-violet-500">Cashier mode</div>
+            <div className="text-xs font-medium uppercase tracking-wide text-violet-500">{t("tm.mode")}</div>
             <div className="truncate text-sm font-semibold text-violet-900">{staff.name ?? "Staff"}</div>
           </div>
         ) : (
@@ -132,7 +156,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="space-y-2 border-t border-ink-200/70 p-3">
           {staff.isStaff ? (
             <button onClick={endShift} className="block w-full rounded-lg px-3 py-2 text-left text-sm text-ink-500 hover:bg-ink-100">
-              End shift on this phone
+              {t("tm.leave")}
             </button>
           ) : (
             <>
@@ -156,14 +180,20 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Logo size="sm" />
             </Link>
             <div className="hidden text-sm text-ink-500 lg:block">
-              {staff.isStaff ? `Cashier mode: ${staff.name ?? "Staff"}` : t(nav.find((n) => isActive(n.href, n.exact))?.label ?? "Veriga")}
+              {staff.isStaff ? `${t("tm.mode")}: ${staff.name ?? ""}` : t(nav.find((n) => isActive(n.href, n.exact))?.label ?? "Veriga")}
             </div>
             <div className="flex items-center gap-2">
               <LanguageSwitch />
               <Link href="/sell" className="hidden rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white shadow-glow sm:inline-flex">
                 {t("nav.record")}
               </Link>
-              {!staff.isStaff && <ConnectWalletButton compact />}
+              {staff.isStaff ? (
+                <button onClick={endShift} className="rounded-full bg-white px-3 py-2 text-sm font-semibold ring-1 ring-ink-200 lg:hidden">
+                  {t("tm.leave")}
+                </button>
+              ) : (
+                <ConnectWalletButton compact />
+              )}
             </div>
           </div>
         </header>

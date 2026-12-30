@@ -12,17 +12,24 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useShop, ShopGate } from "@/components/app/useShop";
 import { signSaleOffer, encodeOffer, unsignedOffer, needsShopApproval, fetchPendingConfirmation, OfferSignatureError, type SaleOffer } from "@/lib/relay";
 import { fetchMerchantSales } from "@/lib/api";
-import { useMoney, formatUSD, formatLocal, symbolFor, CURRENCIES } from "@/lib/money";
+import { useMoney, formatUSD, formatLocal, groupTyped, symbolFor, CURRENCIES } from "@/lib/money";
 import { Button, Card, ErrorText, TxLink, Spinner } from "@/components/ui";
 import { useLang } from "@/lib/i18n";
 import { postAction, randomId } from "@/lib/appActions";
 import { getStaffName, isStaffDevice } from "@/lib/deviceKey";
+import { announceOffer } from "@/lib/team";
+import { TeamQuestion } from "@/components/app/Team";
 import { removeQuickSale, saveQuickSale } from "@/lib/quickSales";
 
 const cashier = () => (isStaffDevice() ? getStaffName() ?? undefined : undefined);
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"];
+/// The contract refuses a customer-confirmed cash sale above this.
 const CASH_CAP_UNITS = 5_000_000_000n;
+const SAVE_CAP_UNITS = 1_000_000_000_000n;
+/// A sales person's QR sale goes on QIE from the owner's phone, so the owner
+/// needs time to open Veriga.
+const TEAM_OFFER_SECONDS = 30 * 86_400;
 const PAID_BY_KEY = "veriga.paidBy";
 const BROKEN_KEY = "veriga.walletTypedSigBroken";
 
@@ -35,7 +42,7 @@ export default function SellPage() {
 }
 
 function Sell() {
-  const { id, m } = useShop();
+  const { id, m, member, shop } = useShop();
   const money = useMoney();
   const { t } = useLang();
   const [entry, setEntry] = useState("");
@@ -79,9 +86,9 @@ function Sell() {
   }, [usd]);
 
   const watch = useQuery({
-    queryKey: ["sales-watch", id.address, offer?.saleRef],
-    queryFn: () => fetchMerchantSales(id.address!, 20),
-    enabled: Boolean(offer && id.address),
+    queryKey: ["sales-watch", shop, offer?.saleRef],
+    queryFn: () => fetchMerchantSales(shop!, 20),
+    enabled: Boolean(offer && shop && !member),
     refetchInterval: 3_000,
   });
   const indexed = offer ? watch.data?.find((s) => s.invoiceRef.toLowerCase() === offer.saleRef.toLowerCase()) : undefined;
@@ -89,14 +96,9 @@ function Sell() {
     address: ADDR.receipts,
     abi: paymentReceiptsAbi,
     functionName: "saleRefUsed",
-    args: offer && id.address ? [id.address, offer.saleRef] : undefined,
-    query: { enabled: Boolean(offer && id.address && !indexed), refetchInterval: 2_000 },
+    args: offer && shop ? [shop, offer.saleRef] : undefined,
+    query: { enabled: Boolean(offer && shop && !indexed), refetchInterval: 2_000 },
   });
-  const confirmed =
-    indexed ??
-    (offer && (onChain.data === true || approvedTx)
-      ? { amountUSD: Number(offer.amount) / 1e6, txHash: approvedTx ?? ("" as string) }
-      : undefined);
 
   function choosePaidBy(x: "cash" | "transfer") {
     setPaidBy(x);
@@ -133,7 +135,12 @@ function Sell() {
       // Some wallet apps sign in a way QIE rejects. Once we know, skip straight
       // to a QR the shop approves after the customer confirms.
       const walletSigBroken = id.mode === "wallet" && localStorage.getItem(BROKEN_KEY) === id.address;
-      if (walletSigBroken) {
+      if (member) {
+        // Written down first, so the owner's phone accepts it once the customer confirms.
+        const local = money.currency !== "USD" ? { currency: money.currency, amount: localAmount } : undefined;
+        o = unsignedOffer(shop!, units, TEAM_OFFER_SECONDS);
+        await announceOffer(id, shop!, { saleRef: o.saleRef, amount: units.toString(), local });
+      } else if (walletSigBroken) {
         o = unsignedOffer(id.address!, units);
       } else {
         try {
@@ -147,7 +154,7 @@ function Sell() {
       o.local = money.currency !== "USD" ? { currency: money.currency, amount: localAmount } : undefined;
       setOffer(o);
       // Lets the owner see who sold it. The sale goes on even if this fails.
-      const seller = cashier();
+      const seller = member ? undefined : cashier();
       if (seller) void postAction("/growth/quick/seller", id, "seller.set", { saleRef: o.saleRef, seller }).catch(() => undefined);
     } catch (e) {
       setError(e);
@@ -164,7 +171,7 @@ function Sell() {
     setError(null);
     setSaving(true);
     try {
-      const sale = { id: offer ? offer.saleRef.slice(2).toLowerCase() : randomId(), amount: units.toString(), local: { currency: money.currency, amount: localAmount }, seller: cashier() };
+      const sale = { id: offer ? offer.saleRef.slice(2).toLowerCase() : randomId(), amount: units.toString(), local: { currency: money.currency, amount: localAmount }, seller: member?.name ?? cashier(), forShop: member?.shop };
       setQuick({ id: sale.id, label: amountLabel, state: await saveQuickSale(id, sale) });
     } catch (e) {
       setError(e);
@@ -177,7 +184,7 @@ function Sell() {
     setError(null);
     setSaving(true);
     try {
-      await removeQuickSale(id, quick.id);
+      await removeQuickSale(id, quick.id, member?.shop);
       setQuick({ ...quick, state: "removed" });
     } catch (e) {
       setError(e);
@@ -193,6 +200,11 @@ function Sell() {
     enabled: Boolean(offer && needsShopApproval(offer) && onChain.data !== true && !indexed),
     refetchInterval: (q) => (q.state.data ? false : 2_000),
   });
+  const confirmed =
+    indexed ??
+    (offer && (onChain.data === true || approvedTx || (member && pending.data))
+      ? { amountUSD: Number(offer.amount) / 1e6, txHash: approvedTx ?? ("" as string) }
+      : undefined);
   async function approveSale() {
     if (!offer || !pending.data) return;
     setError(null);
@@ -213,11 +225,11 @@ function Sell() {
   }
   // Open the wallet as soon as the customer confirms, so the seller only taps once.
   useEffect(() => {
-    if (pending.data && !approving && !approvedTx && !error) void approveSale();
+    if (!member && pending.data && !approving && !approvedTx && !error) void approveSale();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending.data]);
 
-  const payTarget = m.qieName ?? id.address;
+  const payTarget = m.qieName ?? shop;
   const cryptoQuery = new URLSearchParams();
   if (usd) cryptoQuery.set("amount", usd.toFixed(2));
   if (coin === "qie") cryptoQuery.set("pay", "qie");
@@ -270,9 +282,9 @@ function Sell() {
               <div className="mt-4 text-xl font-bold">{t("sell.confirmed")}</div>
               <div className="mt-1 text-ink-500">{money.fmt(confirmed.amountUSD)}</div>
               <div className="mt-3 text-sm">
-                {confirmed.txHash ? <TxLink hash={confirmed.txHash} label={t("sell.recorded")} /> : <span className="text-ink-500">{t("sell.recorded")}</span>}
+                {confirmed.txHash ? <TxLink hash={confirmed.txHash} label={t("sell.recorded")} /> : <span className="text-ink-500">{member && onChain.data !== true ? t("tm.ownerSaves") : t("sell.recorded")}</span>}
               </div>
-              {indexed && <NameCustomer payer={indexed.payer} />}
+              {indexed && !member && <NameCustomer payer={indexed.payer} />}
               <Button
                 className="mt-6 w-full"
                 onClick={() => {
@@ -314,11 +326,11 @@ function Sell() {
             <Card className="text-center">
               <div className="text-sm text-ink-500">{mode === "cash" ? t("sell.askConfirm") : t("sell.askPay")}</div>
               <div className="mt-1 font-display text-4xl font-bold">{amountLabel}</div>
-              {money.currency !== "USD" && usd ? <div className="text-sm text-ink-400">about {formatUSD(usd)}, recorded on-chain in dollars</div> : null}
+              {money.currency !== "USD" && usd ? <div className="text-sm text-ink-400">{t("sell.aboutUsd", { usd: formatUSD(usd) })}</div> : null}
               <div className="relative mx-auto mt-5 w-fit rounded-3xl bg-white p-4 shadow-lift ring-1 ring-ink-200/70">
                 <QRCodeSVG value={shareUrl} size={232} level="M" fgColor="#0b0b1f" />
               </div>
-              {mode === "cash" && offer && needsShopApproval(offer) && pending.data ? (
+              {mode === "cash" && offer && !member && needsShopApproval(offer) && pending.data ? (
                 <div className="mt-5 rounded-2xl bg-violet-50 p-4 text-sm text-violet-900">
                   <div className="font-semibold">The customer confirmed. Approve it in your wallet to save it on QIE.</div>
                   <Button className="mt-3 w-full" loading={approving} onClick={approveSale}>
@@ -388,12 +400,12 @@ function Sell() {
                   ))}
                 </select>
               </div>
-              <div className="mt-3 text-right font-display text-6xl font-bold tabular-nums tracking-tight">
+              <div className={`mt-3 whitespace-nowrap text-right font-display font-bold tabular-nums tracking-tight ${entry.length > 7 ? "text-4xl leading-[3.75rem]" : "text-6xl"}`}>
                 <span className="mr-1 text-3xl text-ink-300">{symbolFor(money.currency)}</span>
-                {entry || "0"}
+                {groupTyped(entry || "0", money.currency)}
               </div>
               <div className="h-5 text-right text-sm text-ink-400">
-                {money.currency !== "USD" && usd ? `about ${formatUSD(usd)}` : money.currency !== "USD" && !money.rate ? t("sell.rate") : ""}
+                {money.currency !== "USD" && usd ? t("sell.about", { usd: formatUSD(usd) }) : money.currency !== "USD" && !money.rate ? t("sell.rate") : ""}
               </div>
               {mode === "cash" && (
                 <div className="mt-3 grid grid-cols-2 gap-1 rounded-full bg-canvas p-1 text-sm ring-1 ring-ink-200" role="group" aria-label={t("sell.paidBy")}>
@@ -422,7 +434,7 @@ function Sell() {
                         className={`rounded-xl border p-2.5 text-left text-sm transition ${coin === c ? "border-violet-500 bg-violet-50" : "border-ink-200"}`}
                       >
                         <div className="font-semibold">{c === "qusdc" ? "QUSDC" : "QIE"}</div>
-                        <div className="text-xs text-ink-500">{c === "qusdc" ? "Dollar stablecoin" : "Swapped to QUSDC for you"}</div>
+                        <div className="text-xs text-ink-500">{c === "qusdc" ? t("sell.qusdc") : t("sell.qie")}</div>
                       </button>
                     ))}
                   </div>
@@ -433,7 +445,7 @@ function Sell() {
                   <Button className="w-full py-4 text-base" disabled={units === 0n || units > CASH_CAP_UNITS || saving} loading={busy} onClick={() => afterCheck(createCashQr)}>
                     {t("sell.showQr")}
                   </Button>
-                  <Button variant="secondary" className="w-full py-4 text-base" disabled={units === 0n || units > CASH_CAP_UNITS || busy} loading={saving} onClick={() => afterCheck(saveWithoutScan)}>
+                  <Button variant="secondary" className="w-full py-4 text-base" disabled={units === 0n || units > SAVE_CAP_UNITS || busy} loading={saving} onClick={() => afterCheck(saveWithoutScan)}>
                     {t("sell.quick")}
                   </Button>
                 </div>
@@ -442,12 +454,13 @@ function Sell() {
                   {units > 0n ? t("sell.showPayQr") : t("sell.showPayQrOpen")}
                 </Button>
               )}
-              {units > CASH_CAP_UNITS && mode === "cash" && <p className="mt-2 text-sm text-amber-600">{t("sell.cap")}</p>}
+              {units > CASH_CAP_UNITS && mode === "cash" && <p className="mt-2 text-sm text-amber-700">{units > SAVE_CAP_UNITS ? t("sell.tooBig") : t("sell.big")}</p>}
               <ErrorText error={error} />
             </Card>
           </motion.div>
         )}
       </AnimatePresence>
+      {!member && !offer && !quick && !checking && <TeamQuestion />}
     </div>
   );
 }

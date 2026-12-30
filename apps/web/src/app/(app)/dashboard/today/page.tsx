@@ -12,13 +12,20 @@ import { WhatsAppButton } from "@/components/WhatsAppIcon";
 import { AlertsCard } from "@/components/app/GrowthCards";
 import { QuickSalesCard, SellersCard } from "@/components/app/QuickSales";
 import { useQuickSales } from "@/lib/quickSales";
+import { JoinRequests, MemberToday } from "@/components/app/Team";
 
 export default function TodayPage() {
   return (
     <ShopGate>
-      <Today />
+      <WhoseDay />
     </ShopGate>
   );
+}
+
+/// A sales person sees their own sales. The owner sees the whole shop.
+function WhoseDay() {
+  const { id, m, member } = useShop();
+  return member ? <MemberToday id={id} member={member} shopName={m.qieName ?? m.profile.name} /> : <Today />;
 }
 
 function hourLabel(h: number) {
@@ -74,6 +81,8 @@ function Today() {
         <WhatsAppButton onClick={share}>Send today&apos;s summary</WhatsAppButton>
       </div>
 
+      <JoinRequests id={id} />
+
       <Card className="bg-brand-soft">
         <div className="text-sm text-ink-500">Taken today</div>
         <div className="mt-1 font-display text-5xl font-extrabold tabular-nums">{d ? taken : <span className="skeleton inline-block h-12 w-40" />}</div>
@@ -94,7 +103,7 @@ function Today() {
               <b>{confirmed}</b> confirmed by customers
             </span>
             <span>
-              <b>{money.label(ownTotal)}</b> recorded by the shop
+              <b>{money.label(ownTotal)}</b> saved by the shop
             </span>
           </div>
         )}

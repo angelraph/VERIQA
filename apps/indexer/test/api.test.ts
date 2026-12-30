@@ -355,7 +355,7 @@ describe("growth endpoints", () => {
 
     it("refuses strangers, bad amounts and another shop's id", async () => {
       expect((await save(customerKey, "9b".repeat(16), "1000000")).status).toBe(403);
-      for (const amount of ["0", "-5", "5000000001", "abc"]) expect((await save(shopKey, "9c".repeat(16), amount)).status).toBe(400);
+      for (const amount of ["0", "-5", "1000000000001", "abc"]) expect((await save(shopKey, "9c".repeat(16), amount)).status).toBe(400);
       expect((await save(shopKey, "short", "1000000")).status).toBe(400);
       expect((await cancel(customerKey, id)).status).toBe(404);
       expect((await list(shopKey))[0].cancelledAt).toBeNull();
@@ -393,6 +393,113 @@ describe("growth endpoints", () => {
       expect(first.body.sale.cancelledAt).toBeTruthy();
       expect((await cancel(shopKey, id)).body.sale.cancelledAt).toBe(first.body.sale.cancelledAt);
       expect(await list(shopKey)).toHaveLength(1);
+    });
+  });
+
+  describe("sales people on their own phones", () => {
+    const post = async (path: string, key: `0x${string}`, action: string, payload: unknown) => request(app).post(`/api/growth/${path}`).send(await signed(key, action, payload));
+    let bola: `0x${string}`, stranger: `0x${string}`, buyerKey: `0x${string}`, bolaWallet: string;
+    const ref = `0x${"d7".repeat(32)}` as `0x${string}`;
+    const sell = (key: `0x${string}`, id: string, extra: object = {}) => post("quick", key, "quick.create", { id, amount: "12000000000", forShop: shop, seller: "The Boss", ...extra });
+    const mine = async (key: `0x${string}`) => post("team/sales", key, "sales.list", { forShop: shop });
+    const confirm = async (saleRef: `0x${string}`, amount: bigint) => {
+      const { privateKeyToAccount } = await import("viem/accounts");
+      const { receiptsDomain, SALE_TYPES, contractAddresses, activeChain } = await import("@veriga/shared");
+      const buyer = privateKeyToAccount(buyerKey);
+      const deadline = BigInt(Math.floor(Date.now() / 1000) + 86_400);
+      const customerSignature = await buyer.signTypedData({
+        domain: receiptsDomain(activeChain.id, contractAddresses.paymentReceipts as `0x${string}`),
+        types: { SaleConfirmation: SALE_TYPES.SaleConfirmation },
+        primaryType: "SaleConfirmation",
+        message: { merchant: shop as `0x${string}`, customer: buyer.address, amount, saleRef, deadline },
+      });
+      return request(app).post("/api/relay/pending").send({ merchant: shop, customer: buyer.address, amount: amount.toString(), saleRef, deadline: deadline.toString(), customerSignature });
+    };
+
+    beforeAll(async () => {
+      const { privateKeyToAccount, generatePrivateKey } = await import("viem/accounts");
+      [bola, stranger, buyerKey] = [generatePrivateKey(), generatePrivateKey(), generatePrivateKey()];
+      bolaWallet = privateKeyToAccount(bola).address;
+    });
+    afterAll(async () => {
+      await db.quickSale.deleteMany({ where: { memberWallet: { not: null } } });
+      await db.saleSeller.deleteMany({ where: { memberWallet: { not: null } } });
+      await db.pendingSale.deleteMany({ where: { merchant: shop } });
+      await db.teamMember.deleteMany({});
+    });
+
+    it("can't sell until the owner approves, and only the owner can approve", async () => {
+      expect((await post("team/join", bola, "team.join", { shop, name: "B" })).status).toBe(400);
+      expect((await post("team/join", shopKey, "team.join", { shop, name: "Me" })).status).toBe(400);
+      expect((await post("team/join", bola, "team.join", { shop: bolaWallet.replace(/.$/, "0"), name: "Bola" })).status).not.toBe(200);
+      expect((await post("team/join", bola, "team.join", { shop, name: " Bola " })).body.state).toBe("waiting");
+      expect((await sell(bola, "e1".repeat(16))).status).toBe(403);
+      expect((await mine(bola)).status).toBe(403);
+      expect((await post("team/offer", bola, "team.offer", { forShop: shop, saleRef: ref, amount: "5000000" })).status).toBe(403);
+      for (const key of [bola, stranger]) expect((await post("team/set", key, "team.set", { member: bolaWallet, approve: true })).status).toBe(404);
+      expect((await post("team/me", bola, "me.list", { shop })).body.state).toBe("waiting");
+
+      const list = (await post("team/list", shopKey, "team.list", {})).body.members;
+      expect(list).toMatchObject([{ wallet: bolaWallet, name: "Bola", state: "waiting" }]);
+      expect((await post("team/list", stranger, "team.list", {})).body.members).toEqual([]);
+      expect((await post("team/set", shopKey, "team.set", { member: bolaWallet, approve: true })).status).toBe(200);
+      expect((await post("team/me", bola, "me.list", { shop })).body).toEqual({ state: "active", name: "Bola" });
+    });
+
+    it("records a big sale under the approved name, and shows each person only their own", async () => {
+      const id = "e2".repeat(16);
+      const saved = await sell(bola, id);
+      expect(saved.status).toBe(200);
+      expect(saved.body.sale).toMatchObject({ seller: "Bola", amountUSD: 12_000, customerConfirmed: false });
+      await post("quick", shopKey, "quick.create", { id: "e3".repeat(16), amount: "1000000" });
+      expect((await mine(bola)).body.sales.map((s: { id: string }) => s.id)).toEqual([id]);
+      expect((await mine(stranger)).status).toBe(403);
+      const owner = (await post("quick/list", shopKey, "quick.list", {})).body.sales;
+      expect(owner.find((s: { id: string }) => s.id === id).seller).toBe("Bola");
+      // Can't touch a sale that isn't theirs, or reuse its id.
+      expect((await post(`quick/${"e3".repeat(16)}/cancel`, bola, "quick.cancel", { id: "e3".repeat(16), forShop: shop })).status).toBe(404);
+      expect((await sell(bola, "e3".repeat(16))).status).toBe(409);
+      expect((await post(`quick/${id}/cancel`, bola, "quick.cancel", { id, forShop: shop })).body.sale.cancelledAt).toBeTruthy();
+      await db.quickSale.delete({ where: { id: "e3".repeat(16) } });
+    });
+
+    it("hands the owner's phone only sales that were written down first, for the same amount", async () => {
+      const todo = async () => (await post("team/todo", shopKey, "todo.list", {})).body;
+      expect((await post("team/offer", bola, "team.offer", { forShop: shop, saleRef: ref, amount: "5000000001" })).body.error).toBe("AmountTooLarge");
+      expect((await post("team/offer", bola, "team.offer", { forShop: shop, saleRef: ref, amount: "80000000" })).status).toBe(200);
+      const other = `0x${"d8".repeat(32)}` as const;
+      expect((await confirm(other, 80_000_000n)).status).toBe(200); // nobody on the team made this one
+      expect(await todo()).toEqual({ team: 1, sales: [] });
+
+      expect((await confirm(ref, 80_000_000n)).status).toBe(200);
+      const { team, sales } = await todo();
+      expect(team).toBe(1);
+      expect(sales).toMatchObject([{ saleRef: ref, amount: "80000000" }]);
+      const row = (await mine(bola)).body.sales.find((s: { id: string }) => s.id === ref.slice(2));
+      expect(row).toMatchObject({ customerConfirmed: true, seller: "Bola", amountUSD: 80 });
+      // Once the customer confirmed it, the sales person can't make it disappear.
+      await post(`quick/${ref.slice(2)}/cancel`, bola, "quick.cancel", { id: ref.slice(2), forShop: shop });
+      expect((await mine(bola)).body.sales.find((s: { id: string }) => s.id === ref.slice(2)).cancelledAt).toBeNull();
+
+      await db.payment.create({ data: { receiptId: "tm", merchantWallet: shop, payer: bolaWallet, amount: "80000000", invoiceRef: ref, timestamp: new Date(), txHash: "0xtm", blockNumber: "203", tier: 1, method: 2 } });
+      try {
+        expect((await todo()).sales).toEqual([]);
+        expect((await post("quick/list", shopKey, "quick.list", {})).body.sales.map((s: { id: string }) => s.id)).not.toContain(ref.slice(2));
+      } finally {
+        await db.payment.delete({ where: { receiptId: "tm" } });
+      }
+    });
+
+    it("stops the moment the owner removes them, and asking again needs a new approval", async () => {
+      expect((await post("team/set", shopKey, "team.set", { member: bolaWallet, approve: false })).status).toBe(200);
+      expect((await sell(bola, "e4".repeat(16))).status).toBe(403);
+      expect((await mine(bola)).status).toBe(403);
+      expect((await post("team/me", bola, "me.list", { shop })).body.state).toBe("removed");
+      expect((await post("team/set", shopKey, "team.set", { member: bolaWallet, approve: true })).status).toBe(404);
+      expect((await post("team/join", bola, "team.join", { shop, name: "Bola" })).body.state).toBe("waiting");
+      expect((await sell(bola, "e4".repeat(16))).status).toBe(403);
+      // What they sold stays with the shop.
+      expect((await post("quick/list", shopKey, "quick.list", {})).body.sales.some((s: { seller: string }) => s.seller === "Bola")).toBe(true);
     });
   });
 
@@ -559,11 +666,11 @@ describe("growth endpoints", () => {
       expect((await act(supplierKey, id, "received", { payId: `first:${id}` })).status).toBe(409);
     });
 
-    it("has a higher limit than customer debts, and refuses nonsense", async () => {
-      const big = { amount: "50000000000", local: undefined };
+    it("takes big amounts both ways, and refuses nonsense", async () => {
+      const big = { amount: "1000000000000", local: undefined };
       expect((await make("71".repeat(16), big)).status).toBe(200);
-      expect((await make("72".repeat(16), { ...big, amount: "50000000001" })).status).toBe(400);
-      expect((await make("73".repeat(16), { ...big, direction: "customer" })).status).toBe(400);
+      expect((await make("72".repeat(16), { ...big, amount: "1000000000001" })).status).toBe(400);
+      expect((await make("73".repeat(16), { ...big, direction: "customer" })).status).toBe(200);
       expect((await make("74".repeat(16), { direction: "bank" })).status).toBe(400);
       expect((await make("75".repeat(16), { paidNow: 101 })).status).toBe(400);
       expect((await make("76".repeat(16), { dueAt: "someday" })).status).toBe(400);

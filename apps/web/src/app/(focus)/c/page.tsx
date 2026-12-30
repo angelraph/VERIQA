@@ -135,7 +135,7 @@ export default function ConfirmSalePage() {
           <h1 className="mt-4 text-2xl font-bold">{t("c.thanks")}</h1>
           <p className="mt-2 text-ink-500">{t("c.helped")}</p>
           {nth && <div className="mt-3 text-sm font-semibold text-violet-700">{t("c.visit").replace("{n}", nth).replace("{shop}", shop)}</div>}
-          {pendingShop && <div className="mt-3 rounded-xl bg-violet-50 p-3 text-sm text-violet-900">The shop now approves it in their wallet, and it is saved on QIE. Your receipt appears in a moment.</div>}
+          {pendingShop && <div className="mt-3 rounded-xl bg-violet-50 p-3 text-sm text-violet-900">{t("c.shopSaves")}</div>}
           {txHash && (
             <div className="mt-3 text-sm">
               <TxLink hash={txHash} label={t("sell.recorded")} />
@@ -209,10 +209,10 @@ export default function ConfirmSalePage() {
         <div className="mt-1 text-xl font-semibold">{merchant.isLoading ? <span className="skeleton inline-block h-6 w-40" /> : shop}</div>
         <div className="mt-2 flex flex-wrap justify-center gap-1.5">
           {merchant.data?.passVerified && <Badge tone="mint">QIE Pass verified</Badge>}
-          {merchant.data && <Badge tone="violet">Trust score {merchant.data.trustScore}</Badge>}
+          {merchant.data && <Badge tone="violet">{t("poster.score")} {merchant.data.trustScore}</Badge>}
         </div>
         <div className="mt-6 font-display text-6xl font-extrabold tabular-nums tracking-tight">{offer.local ? formatLocal(offer.local.amount, offer.local.currency) : formatUSD(usd)}</div>
-        {offer.local && <div className="mt-1 text-sm text-ink-400">about {formatUSD(usd)}</div>}
+        {offer.local && <div className="mt-1 text-sm text-ink-400">{t("sell.about", { usd: formatUSD(usd) })}</div>}
         <div className="mt-7 grid gap-2">
           {samePhone ? (
             <>
@@ -237,11 +237,11 @@ export default function ConfirmSalePage() {
           </Button>
         </div>
         <div className="mt-3 text-xs text-ink-400">
-          {expired ? <span className="text-amber-600">{t("c.expired")}</span> : `${t("c.expiresIn")} ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`}
+          {secondsLeft > 3600 ? null : expired ? <span className="text-amber-600">{t("c.expired")}</span> : `${t("c.expiresIn")} ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`}
         </div>
         {signedOk.data === false && !error && (
           <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
-            This QR wasn&apos;t signed by the shop&apos;s phone, so it can&apos;t be recorded. Ask the seller to make a new one.
+            {t("c.unsigned")}
           </p>
         )}
         <ErrorText error={error} />

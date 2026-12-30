@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useLang } from "@/lib/i18n";
 import { CURRENCIES, formatLocal, formatUSD, symbolFor, useMoney } from "@/lib/money";
 
 /// One tap between dollars and the shop's own money, on every page that shows
 /// sales. Sales are signed in dollars, so this only changes how they are shown.
 export function CurrencySwitch({ className = "" }: { className?: string }) {
   const { currency, setCurrency, rate, rateReady } = useMoney();
+  const { t } = useLang();
 
   // The local button keeps the last local currency while dollars are showing.
   const [local, setLocal] = useState("NGN");
@@ -36,7 +38,7 @@ export function CurrencySwitch({ className = "" }: { className?: string }) {
           className="w-[5.5rem] cursor-pointer rounded-full bg-transparent px-2 py-1.5 text-sm text-ink-500"
           aria-label="Choose another currency"
         >
-          <option value="">Other</option>
+          <option value="">{t("cur.other")}</option>
           {CURRENCIES.filter((c) => c.code !== "USD" && c.code !== local).map((c) => (
             <option key={c.code} value={c.code}>
               {c.label} ({c.symbol})
@@ -46,7 +48,7 @@ export function CurrencySwitch({ className = "" }: { className?: string }) {
       </div>
       {currency !== "USD" && (
         <span className="text-xs text-ink-500" aria-live="polite">
-          {rateReady && rate ? `Today's rate: ${formatUSD(1)} = ${formatLocal(rate, currency)}, used for crypto and older sales` : "Getting today's rate. Showing dollars for now."}
+          {rateReady && rate ? t("cur.rate", { a: formatUSD(1), b: formatLocal(rate, currency) }) : t("cur.wait")}
         </span>
       )}
     </div>

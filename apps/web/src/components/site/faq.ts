@@ -28,7 +28,22 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     group: "Getting started",
     q: "Can I check my shop's sales when I'm not there?",
-    a: "Yes. In Settings, make a backup and open it on your own second phone or computer with your passcode. You'll see each day's sales there. For a sales rep, use \"Add a cashier\": their phone only shows Sell and Today, and their name appears beside what they sold.",
+    a: "Yes. In Settings, make a backup and open it on your own second phone or computer with your passcode. You'll see each day's sales there. You also see what each of your sales people sold.",
+  },
+  {
+    group: "Getting started",
+    q: "How do my sales people use my shop?",
+    a: "They join it from their own phones, so nobody opens a second shop. In Settings, open \"People who sell for you\" and let them scan the code, or send them the link. They type their name and you tap Approve. They can only record sales and see their own. You see what each person sold, and you can remove anyone from anywhere.",
+  },
+  {
+    group: "Getting started",
+    q: "Do I record card payments from my POS too?",
+    a: "You don't have to. Your POS already keeps those. Veriga is for what a POS doesn't show: cash, bank transfers, goods taken on credit, and who sold what. Use both side by side.",
+  },
+  {
+    group: "Getting started",
+    q: "How big can one sale be?",
+    a: "A customer can confirm a cash or transfer sale of up to $5,000 on their phone. For a bigger sale, tap \"Save without scanning\". It goes into your own record, up to $1,000,000.",
   },
   {
     group: "Credit",

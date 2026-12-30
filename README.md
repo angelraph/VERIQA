@@ -153,7 +153,8 @@ sequenceDiagram
 - **Statements** as CSV and ISO 20022 camt.053, plus a public profile lenders can check.
 - **Printable shop poster** with a QR code customers scan to pay or check the shop.
 - **Installable app** (PWA) that opens straight to the Sell screen.
-- **Five languages**: English, Nigerian Pidgin, Yoruba, Igbo and Hausa on the screens sellers and customers use most.
+- **Six languages**: English, Portuguese, Nigerian Pidgin, Yoruba, Igbo and Hausa on the screens sellers and customers use most.
+- **Sales people on their own phones**: they scan the shop's code, the owner approves them, and each one signs with their own key. The owner sees what each person sold and can remove anyone without touching the others.
 - **Lend to shops** page where anyone lends QUSDC from their wallet, sees what their share is worth, withdraws, and reads the full loan book.
 - **Pool admin page** where the vault owner pauses new advances or proposes new rules, which wait a day on-chain before anyone can apply them. Everyone else sees it read-only.
 

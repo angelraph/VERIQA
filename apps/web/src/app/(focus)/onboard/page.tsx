@@ -62,14 +62,14 @@ export default function OnboardPage() {
     return (
       <Card className="text-center">
         <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-mint-50 text-2xl text-mint-600">✓</div>
-        <h1 className="mt-4 text-2xl font-bold">You&apos;re all set, {m.profile.name}</h1>
-        <p className="mt-2 text-ink-500">Your shop is registered on QIE. Time for your first sale.</p>
+        <h1 className="mt-4 text-2xl font-bold">{t("onb.done", { shop: m.profile.name })}</h1>
+        <p className="mt-2 text-ink-500">{t("onb.doneBody")}</p>
         <div className="mt-6 grid grid-cols-2 gap-2">
           <Link href="/sell" className="rounded-full bg-brand py-3 font-semibold text-white shadow-glow">
-            Record a sale
+            {t("nav.record")}
           </Link>
           <Link href="/dashboard" className="rounded-full bg-white py-3 font-semibold ring-1 ring-ink-200">
-            Dashboard
+            {t("nav.home")}
           </Link>
         </div>
       </Card>
@@ -84,7 +84,7 @@ export default function OnboardPage() {
         <div className="flex items-center gap-2 text-xs font-medium text-ink-500">
           <span className={`h-1.5 w-8 rounded-full ${step >= 1 ? "bg-brand" : "bg-ink-200"}`} />
           <span className={`h-1.5 w-8 rounded-full ${step >= 2 ? "bg-brand" : "bg-ink-200"}`} />
-          <span className="ml-1">Step {step} of 2</span>
+          <span className="ml-1">{t("onb.step", { n: step })}</span>
         </div>
         <div className="mt-4 flex items-start justify-between gap-3">
           <h1 className="text-3xl font-bold">{t("onb.title")}</h1>
@@ -92,6 +92,9 @@ export default function OnboardPage() {
         </div>
         <p className="mt-1 text-ink-500">{t("onb.sub")}</p>
       </div>
+      <Link href="/join" className="block rounded-2xl bg-violet-50 p-4 text-sm font-medium text-violet-900 ring-1 ring-violet-200/60">
+        {t("tm.workHere")} <span className="underline">{t("tm.workJoin")}</span>
+      </Link>
 
       <Card>
         <div className="text-sm font-semibold">{t("onb.how")}</div>

@@ -3,6 +3,7 @@ import { Router, type Response } from "express";
 import { db } from "../db";
 import { verifyAction } from "../growth/auth";
 import { checkDebtAmount } from "../growth/saleLocal";
+import { memberOf } from "../growth/team";
 import { baseUnitsToUSD } from "../trust/deriveInputs";
 import { getRates } from "./fx";
 
@@ -13,7 +14,9 @@ import { getRates } from "./fx";
 export const quickRouter = Router();
 
 const bad = (res: Response, status: number, error: string) => res.status(status).json({ error });
-const MAX_UNITS = 5_000n * 1_000_000n;
+/// Only the shop's own notes, so the contract's $5,000 limit doesn't apply. This
+/// one is there to catch a slip of the finger.
+const MAX_UNITS = 1_000_000n * 1_000_000n;
 /// A sale saved from its QR screen uses the QR's own 64-letter reference, so if
 /// the customer still scans it, it is counted once, as confirmed.
 const ID = /^([0-9a-f]{32}|[0-9a-f]{64})$/;
@@ -36,13 +39,18 @@ const view = (q: QuickSale) => ({
   seller: q.seller,
   timestamp: q.createdAt,
   cancelledAt: q.cancelledAt,
+  customerConfirmed: q.confirmedAt !== null,
 });
 
 quickRouter.post("/", async (req, res) => {
   const v = await verifyAction(req.body, "quick.create");
   if (!v.ok) return bad(res, 401, v.reason);
-  if (!(await db.merchant.findUnique({ where: { wallet: v.signer }, select: { wallet: true } }))) return bad(res, 403, "only a registered shop can save a sale");
-  const p = v.payload as { id?: unknown; amount?: unknown; local?: unknown; seller?: unknown; at?: unknown };
+  const p = v.payload as { id?: unknown; amount?: unknown; local?: unknown; seller?: unknown; at?: unknown; forShop?: unknown };
+  // A sales person signs with their own key and names the shop they sell for.
+  const member = p.forShop === undefined ? null : await memberOf(p.forShop, v.signer);
+  if (p.forShop !== undefined && !member) return bad(res, 403, "you are not on this shop's team");
+  if (!member && !(await db.merchant.findUnique({ where: { wallet: v.signer }, select: { wallet: true } }))) return bad(res, 403, "only a registered shop can save a sale");
+  const merchantWallet = member?.merchantWallet ?? v.signer;
   if (typeof p.id !== "string" || !ID.test(p.id)) return bad(res, 400, "bad id");
   let units: bigint;
   try {
@@ -50,15 +58,15 @@ quickRouter.post("/", async (req, res) => {
   } catch {
     return bad(res, 400, "bad amount");
   }
-  if (units <= 0n || units > MAX_UNITS) return bad(res, 400, "amount must be between $0 and $5,000");
+  if (units <= 0n || units > MAX_UNITS) return bad(res, 400, "amount must be between $0 and $1,000,000");
   const local = p.local ? checkDebtAmount(p.local, units, (await getRates())?.rates ?? {}) : null;
   // The same sale sent twice, on a slow network, is saved once.
   const sale = await db.quickSale.upsert({
     where: { id: p.id },
     update: {},
-    create: { id: p.id, merchantWallet: v.signer, amount: units.toString(), localCurrency: local?.currency, localAmount: local?.amount, seller: sellerName(p.seller), createdAt: soldAt(p.at) },
+    create: { id: p.id, merchantWallet, memberWallet: member?.memberWallet, amount: units.toString(), localCurrency: local?.currency, localAmount: local?.amount, seller: member?.name ?? sellerName(p.seller), createdAt: soldAt(p.at) },
   });
-  if (sale.merchantWallet !== v.signer) return bad(res, 409, "that id is taken, try again");
+  if (sale.merchantWallet !== merchantWallet || (member && sale.memberWallet !== v.signer)) return bad(res, 409, "that id is taken, try again");
   res.json({ sale: view(sale) });
 });
 
@@ -102,7 +110,12 @@ quickRouter.post("/:id/cancel", async (req, res) => {
   const v = await verifyAction(req.body, "quick.cancel");
   if (!v.ok) return bad(res, 401, v.reason);
   if ((v.payload as { id?: unknown } | null)?.id !== req.params.id) return bad(res, 404, "not found");
-  const mine = { id: req.params.id, merchantWallet: v.signer };
+  // A sales person can take back only their own sale, and not one the customer
+  // confirmed. The owner still sees it, marked as removed.
+  const forShop = (v.payload as { forShop?: unknown }).forShop;
+  const member = forShop === undefined ? null : await memberOf(forShop, v.signer);
+  if (forShop !== undefined && !member) return bad(res, 403, "you are not on this shop's team");
+  const mine = member ? { id: req.params.id, merchantWallet: member.merchantWallet, memberWallet: v.signer, confirmedAt: null } : { id: req.params.id, merchantWallet: v.signer };
   await db.quickSale.updateMany({ where: { ...mine, cancelledAt: null }, data: { cancelledAt: new Date() } });
   const sale = await db.quickSale.findFirst({ where: mine });
   if (!sale) return bad(res, 404, "not found");

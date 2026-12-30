@@ -14,6 +14,8 @@ export interface QuickSale {
   seller: string | null;
   timestamp: string;
   cancelledAt: string | null;
+  /// The customer confirmed it with a sales person. It goes on QIE from the owner's phone.
+  customerConfirmed?: boolean;
   /// Still on this phone, not sent yet.
   waiting?: boolean;
 }
@@ -24,6 +26,8 @@ interface Queued {
   amount: string;
   local?: LocalAmount;
   seller?: string;
+  /// The shop a sales person sells for. They sign with their own key.
+  forShop?: string;
   at: number;
 }
 
@@ -73,11 +77,11 @@ export async function saveQuickSale(signer: Shop, sale: Omit<Queued, "shop" | "a
   }
 }
 
-export async function removeQuickSale(signer: Shop, id: string) {
+export async function removeQuickSale(signer: Shop, id: string, forShop?: string) {
   const waiting = readQueue().some((x) => x.id === id);
   drop(id);
   try {
-    await postAction(`/growth/quick/${id}/cancel`, signer, "quick.cancel", { id });
+    await postAction(`/growth/quick/${id}/cancel`, signer, "quick.cancel", { id, forShop });
   } catch (e) {
     // It never reached the server, so taking it off this phone was enough.
     if (!waiting) throw e;
@@ -130,12 +134,15 @@ export function useSendWaiting(signer: Shop) {
 
 /// The shop's own list. It is private, so it is signed: a shop on this phone
 /// loads it silently, a wallet shop taps once because the wallet asks to sign.
-export function useQuickSales(signer: Shop) {
+export function useQuickSales(signer: Shop, forShop?: string) {
   const [opened, setOpened] = useState(false);
   const auto = signer.mode === "device";
   const q = useQuery({
-    queryKey: ["quick", signer.address],
-    queryFn: () => postAction<{ sales: QuickSale[]; sellers: Record<string, string> }>("/growth/quick/list", signer, "quick.list", {}),
+    queryKey: ["quick", signer.address, forShop],
+    queryFn: () =>
+      forShop
+        ? postAction<{ sales: QuickSale[]; sellers?: Record<string, string> }>("/growth/team/sales", signer, "sales.list", { forShop })
+        : postAction<{ sales: QuickSale[]; sellers?: Record<string, string> }>("/growth/quick/list", signer, "quick.list", {}),
     enabled: Boolean(signer.address && (auto || opened)),
     refetchInterval: auto ? 30_000 : false,
     refetchOnWindowFocus: auto,

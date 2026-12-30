@@ -11,7 +11,7 @@ const STEPS = [
     n: "01",
     title: "The seller types the amount",
     body: "On the Sell screen, the seller enters what the customer owes, in their own currency. Veriga converts it at the day's rate. The phone then signs a one-time sale offer and shows it as a QR code. This works offline, because the signing happens on the phone.",
-    detail: ["Valid for 15 minutes", "Usable exactly once", "Capped at $5,000 per cash sale"],
+    detail: ["Valid for 15 minutes", "Usable exactly once", "Up to $5,000 with a QR"],
     mock: <ReceiptMock />,
   },
   {

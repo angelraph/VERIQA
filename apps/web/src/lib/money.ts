@@ -7,6 +7,7 @@ import { fetchFx } from "./api";
 export const CURRENCIES: { code: string; label: string; symbol: string }[] = [
   { code: "USD", label: "US dollar", symbol: "$" },
   { code: "NGN", label: "Nigerian naira", symbol: "₦" },
+  { code: "AOA", label: "Angolan kwanza", symbol: "Kz" },
   { code: "GHS", label: "Ghanaian cedi", symbol: "GH₵" },
   { code: "KES", label: "Kenyan shilling", symbol: "KSh" },
   { code: "ZAR", label: "South African rand", symbol: "R" },
@@ -95,20 +96,35 @@ export function symbolFor(code: string): string {
   return CURRENCIES.find((c) => c.code === code)?.symbol ?? code;
 }
 
+/// In Angola a comma means a decimal, so "Kz1,500" would read as one and a half.
+/// Kwanza is written the way it is there: Kz 1500, Kz 15 000, Kz 950,50.
+function local(n: number, code: string, decimals: number): string {
+  const kz = code === "AOA";
+  return `${symbolFor(code)}${kz ? "\u00a0" : ""}${n.toLocaleString(kz ? "pt-PT" : "en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
+}
+
+/// Groups the digits while they are being typed, so a big amount is easy to check.
+export function groupTyped(entry: string, code: string): string {
+  const kz = code === "AOA";
+  const [whole, cents] = entry.split(".");
+  const grouped = whole.replace(/\B(?=(\d{3})+$)/g, kz ? "\u00a0" : ",");
+  return cents === undefined ? grouped : `${grouped}${kz ? "," : "."}${cents}`;
+}
+
 export function formatUSD(n: number): string {
   return `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 export function formatLocal(n: number, code: string): string {
   const decimals = n >= 1000 ? 0 : 2;
-  return `${symbolFor(code)}${n.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
+  return local(n, code, decimals);
 }
 
 /// An amount exactly as it was typed, kobo and cents included.
 export function formatTyped({ currency, amount }: { currency: string; amount: number }): string {
   if (currency === "USD") return formatUSD(amount);
   const decimals = Number.isInteger(amount) ? 0 : 2;
-  return `${symbolFor(currency)}${amount.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
+  return local(amount, currency, decimals);
 }
 
 /// USD amount -> "₦15,400 ($10.00)" when a local currency is chosen.

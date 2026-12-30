@@ -41,7 +41,7 @@ export function QuickSalesCard({ id, quick, since }: { id: ReturnType<typeof use
       s.local?.amount ?? s.amountUSD,
       Number(s.amountUSD.toFixed(2)),
       s.seller ?? "",
-      s.cancelledAt ? "Removed" : "Recorded by the shop",
+      s.cancelledAt ? "Removed" : s.customerConfirmed ? "Customer confirmed" : "Recorded by the shop",
     ]);
     saveFile("veriga-recorded-by-shop.csv", csvFile([["Date", "Currency", "Amount", "In US dollars", "Sold by", "Status"], ...lines]));
   }
@@ -50,9 +50,9 @@ export function QuickSalesCard({ id, quick, since }: { id: ReturnType<typeof use
     <Card>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="font-semibold">Recorded by the shop, not confirmed</h2>
+          <h2 className="font-semibold">Saved without scanning</h2>
           <p className="mt-1 max-w-xl text-sm text-ink-500">
-            Sales saved without the customer scanning. Only your shop can see them. They don&apos;t count toward your trust score.
+            Only your shop can see these. They don&apos;t count toward your trust score.
           </p>
         </div>
         {rows.length > 0 && (
@@ -81,6 +81,7 @@ export function QuickSalesCard({ id, quick, since }: { id: ReturnType<typeof use
                     {new Date(s.timestamp).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
                     {s.seller && ` · ${s.seller}`}
                     {s.waiting && " · waiting for network"}
+                    {s.customerConfirmed && <span className="text-mint-600"> · customer confirmed, saving on QIE</span>}
                   </div>
                 </div>
                 {s.cancelledAt ? (
@@ -117,7 +118,7 @@ export function SellersCard({ sales, quick, since }: { sales: SaleRecord[]; quic
   };
   const recent = (t: string) => new Date(t).getTime() >= since;
   for (const s of sales) if (recent(s.timestamp)) add(quick.sellers[s.invoiceRef.toLowerCase()], money.of(s), true);
-  for (const s of quick.all) if (!s.cancelledAt && recent(s.timestamp)) add(s.seller, money.of(s), false);
+  for (const s of quick.all) if (!s.cancelledAt && recent(s.timestamp)) add(s.seller, money.of(s), Boolean(s.customerConfirmed));
   if (![...by.keys()].some(Boolean)) return null;
   return (
     <Card>

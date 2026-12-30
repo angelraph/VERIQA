@@ -12,6 +12,7 @@ import { growthRouter } from "./routes/growth";
 import { debtsRouter } from "./routes/debts";
 import { friendsRouter } from "./routes/friends";
 import { quickRouter } from "./routes/quick";
+import { teamRouter } from "./routes/team";
 import { logRouter } from "./routes/log";
 import { actionHistory, catchAsync, deleteOldErrors, logError } from "./log";
 import { syncIfStale, syncNow } from "./sync";
@@ -107,7 +108,7 @@ app.get("/api/cron/daily", async (req, res) => {
   }
 });
 
-for (const r of [merchantsRouter, customersRouter, tractionRouter, relayRouter, fxRouter, receiptsRouter, creditRouter, debtsRouter, friendsRouter, quickRouter, growthRouter, logRouter]) catchAsync(r);
+for (const r of [merchantsRouter, customersRouter, tractionRouter, relayRouter, fxRouter, receiptsRouter, creditRouter, debtsRouter, friendsRouter, quickRouter, teamRouter, growthRouter, logRouter]) catchAsync(r);
 
 app.use("/api/merchants", merchantsRouter);
 app.use("/api/customers", customersRouter);
@@ -119,6 +120,7 @@ app.use("/api/credit", creditRouter);
 app.use("/api/growth/debts", debtsRouter);
 app.use("/api/growth/friends", friendsRouter);
 app.use("/api/growth/quick", quickRouter);
+app.use("/api/growth/team", teamRouter);
 app.use("/api/growth", growthRouter);
 app.use("/api/log", logRouter);
 

@@ -40,7 +40,8 @@ export default function PrivacyPage() {
         </p>
         <h2>Sales saved without scanning</h2>
         <p>
-          If a shop saves a sale without the customer, our server keeps the amount, the time and the cashier&apos;s name if there is one. We also keep which cashier rang up
+          If a shop saves a sale without the customer, our server keeps the amount, the time and the seller&apos;s name if there is one. When someone joins a shop to sell for it, we keep the name they type and
+          their phone&apos;s anonymous address, so the owner can approve or remove them. We also keep who rang up
           a confirmed sale. None of this goes on the blockchain, and only the shop can open it.
         </p>
         <h2>Bring a friend</h2>

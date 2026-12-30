@@ -6,7 +6,7 @@ import { Router } from "express";
 /// the source is down, the last good rates are served with their timestamp.
 export const fxRouter = Router();
 
-const SUPPORTED = ["USD", "NGN", "GHS", "KES", "ZAR", "UGX", "TZS", "XOF", "XAF", "EGP", "MAD", "ETB", "RWF", "INR", "PKR", "BDT", "PHP", "IDR", "VND", "BRL", "MXN", "EUR", "GBP", "AED", "TRY"];
+const SUPPORTED = ["USD", "NGN", "AOA", "GHS", "KES", "ZAR", "UGX", "TZS", "XOF", "XAF", "EGP", "MAD", "ETB", "RWF", "INR", "PKR", "BDT", "PHP", "IDR", "VND", "BRL", "MXN", "EUR", "GBP", "AED", "TRY"];
 const TTL_MS = 6 * 60 * 60 * 1000;
 
 let cache: { rates: Record<string, number>; updatedAt: string; fetchedAt: number } | null = null;

@@ -9,6 +9,7 @@ import { checkForwardCall, gasTopUpDecision, type Target } from "./policy";
 import { SharedRateLimiter } from "./sharedLimiter";
 import { notifyMerchant } from "../growth/push";
 import { localLabel, saveLocalAmount } from "../growth/saleLocal";
+import { noteTeamConfirmation } from "../growth/team";
 import { normalizePrivateKey } from "../keys";
 
 /// Gas relayer: merchants and customers sign with keys on their phones, and the
@@ -293,10 +294,12 @@ relayRouter.post("/pending", async (req, res) => {
     await db.pendingSale.create({ data: { saleRef, merchant, customer, amount: amount.toString(), deadline: deadline.toString(), customerSig: b.customerSignature } });
   }
   const local = await saveLocalAmount(merchant, saleRef, amount, b.local);
+  const soldBy = await noteTeamConfirmation(merchant, saleRef, amount);
+  const label = local ? localLabel(local) : `$${(Number(amount) / 1e6).toFixed(2)}`;
   await notifyMerchant(merchant, {
-    title: `Customer confirmed ${local ? localLabel(local) : `$${(Number(amount) / 1e6).toFixed(2)}`}`,
-    body: "Open Veriga and approve it in your wallet to save it on QIE.",
-    url: "/sell",
+    title: soldBy ? `${soldBy} sold ${label}` : `Customer confirmed ${label}`,
+    body: soldBy ? "The customer confirmed it. Open Veriga to save it on QIE." : "Open Veriga and approve it in your wallet to save it on QIE.",
+    url: soldBy ? "/dashboard/today" : "/sell",
     tag: `pending-${saleRef.slice(2, 14)}`,
   });
   res.json({ ok: true });
