@@ -2,8 +2,15 @@
 // usable on weak market connections. Static assets are cached; pages try the
 // network first and fall back to the last good copy. API calls are never
 // cached, so balances and sales are always live.
-const VERSION = "veriga-v1";
+const VERSION = "veriga-v2";
 const SHELL = ["/sell", "/dashboard", "/me/receipts", "/brand/veriga-mark.webp", "/brand/icon-192.png"];
+
+// Only good answers are kept. A saved error page would come back every time.
+const keep = (req, res) => {
+  if (!res.ok) return;
+  const copy = res.clone();
+  caches.open(VERSION).then((c) => c.put(req, copy)).catch(() => undefined);
+};
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).catch(() => undefined));
@@ -28,8 +35,7 @@ self.addEventListener("fetch", (event) => {
         (hit) =>
           hit ||
           fetch(req).then((res) => {
-            const copy = res.clone();
-            caches.open(VERSION).then((c) => c.put(req, copy));
+            keep(req, res);
             return res;
           })
       )
@@ -39,8 +45,7 @@ self.addEventListener("fetch", (event) => {
 
   if (req.mode === "navigate") {
     const fresh = fetch(req).then((res) => {
-      const copy = res.clone();
-      caches.open(VERSION).then((c) => c.put(req, copy));
+      keep(req, res);
       return res;
     });
     // On a weak connection, the last good copy opens after 2.5 seconds instead

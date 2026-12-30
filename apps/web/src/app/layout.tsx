@@ -7,6 +7,7 @@ import "@fontsource-variable/jetbrains-mono";
 import "./globals.css";
 import { Providers } from "./providers";
 import { CATCH_INSTALL_OFFER } from "@/lib/installOffer";
+import { REPAIR_MIXED_FILES } from "@/lib/repair";
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
@@ -31,6 +32,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <head>
+        <script dangerouslySetInnerHTML={{ __html: REPAIR_MIXED_FILES }} />
         <script dangerouslySetInnerHTML={{ __html: CATCH_INSTALL_OFFER }} />
       </head>
       <body className="min-h-screen">

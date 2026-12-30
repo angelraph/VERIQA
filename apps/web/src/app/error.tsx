@@ -1,11 +1,17 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { repairing } from "@/lib/repair";
 import { reportError } from "@/lib/reportError";
 
 export default function ErrorPage({ error, reset }: { error: Error; reset: () => void }) {
-  useEffect(() => void reportError(error), [error]);
+  const [wait, setWait] = useState(true);
+  useEffect(() => {
+    void reportError(error);
+    setWait(repairing(error));
+  }, [error]);
+  if (wait) return <div className="grid min-h-[70vh] place-items-center text-ink-500">Opening Veriga...</div>;
   return (
     <div className="grid min-h-[70vh] place-items-center px-6">
       <div className="max-w-md text-center">
