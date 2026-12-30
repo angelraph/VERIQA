@@ -164,18 +164,18 @@ export default function RestorePage() {
           )}
         </Card>
         {!staffName && (
-          <div className="rounded-2xl bg-amber-50 p-5 text-sm text-amber-900 ring-1 ring-amber-200">
-            <div className="font-semibold">{t("rs.stolen")}</div>
+          <details className="text-center text-sm text-ink-600">
+            <summary className="inline-block cursor-pointer list-none py-2 underline [&::-webkit-details-marker]:hidden">{t("rs.stolen")}</summary>
             <p className="mt-1">{t("rs.stolenBody")}</p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <a href="https://www.google.com/android/find" target="_blank" rel="noreferrer" className="rounded-full bg-white px-4 py-2 font-semibold ring-1 ring-amber-200">
+            <div className="mt-3 flex flex-wrap justify-center gap-2">
+              <a href="https://www.google.com/android/find" target="_blank" rel="noreferrer" className="rounded-full bg-white px-4 py-2 font-semibold ring-1 ring-ink-200">
                 {t("rs.android")}
               </a>
-              <a href="https://www.icloud.com/find" target="_blank" rel="noreferrer" className="rounded-full bg-white px-4 py-2 font-semibold ring-1 ring-amber-200">
+              <a href="https://www.icloud.com/find" target="_blank" rel="noreferrer" className="rounded-full bg-white px-4 py-2 font-semibold ring-1 ring-ink-200">
                 {t("rs.iphone")}
               </a>
             </div>
-          </div>
+          </details>
         )}
       </div>
     );
