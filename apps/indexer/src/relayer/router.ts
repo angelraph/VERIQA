@@ -1,7 +1,6 @@
 import { revertReason } from "./revert";
 import { Router } from "express";
-import { createWalletClient, http, isAddress, isHex, getAddress, formatEther, verifyTypedData, type Hex } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
+import { isAddress, isHex, getAddress, formatEther, verifyTypedData, type Hex } from "viem";
 import { activeChain, paymentReceiptsAbi, verigaForwarderAbi, merchantRegistryAbi, erc20Abi, contractAddresses, QUSDC_ADDRESS, receiptsDomain, SALE_TYPES } from "@veriga/shared";
 import { db } from "../db";
 import { publicClient } from "../chainClient";
@@ -10,7 +9,8 @@ import { SharedRateLimiter } from "./sharedLimiter";
 import { notifyMerchant } from "../growth/push";
 import { localLabel, saveLocalAmount } from "../growth/saleLocal";
 import { isWrittenDown, MAX_ONCHAIN_UNITS, MAX_RECORD_UNITS, noteTeamConfirmation } from "../growth/team";
-import { normalizePrivateKey } from "../keys";
+import { ledgerOn } from "../ledger";
+import { relayerClient, sendInTurn } from "./client";
 
 /// Gas relayer: merchants and customers sign with keys on their phones, and the
 /// relayer submits and pays the QIE gas. It can never act without their
@@ -20,21 +20,6 @@ export const relayRouter = Router();
 const perSigner = new SharedRateLimiter("signer", Number(process.env.RELAY_LIMIT_PER_SIGNER_HOUR ?? 600), 3_600_000);
 const perCustomer = new SharedRateLimiter("customer", Number(process.env.RELAY_LIMIT_PER_CUSTOMER_HOUR ?? 20), 3_600_000);
 const global = new SharedRateLimiter("global", Number(process.env.RELAY_LIMIT_GLOBAL_DAY ?? 20_000), 86_400_000);
-
-const rpcUrl = process.env.QIE_MAINNET_RPC || activeChain.rpcUrls.default.http[0];
-
-let warned = false;
-function relayerClient() {
-  const key = normalizePrivateKey(process.env.RELAYER_PRIVATE_KEY);
-  if (!key) {
-    if (process.env.RELAYER_PRIVATE_KEY && !warned) {
-      console.error("[relayer] RELAYER_PRIVATE_KEY is set but is not a valid private key, so relaying is off.");
-      warned = true;
-    }
-    return null;
-  }
-  return createWalletClient({ account: privateKeyToAccount(key), chain: activeChain, transport: http(rpcUrl) });
-}
 
 function addresses(): Record<Target, string> {
   return {
@@ -137,7 +122,7 @@ relayRouter.post("/forward", async (req, res) => {
     });
     // QIE's eth_estimateGas undercounts calls that go through the forwarder,
     // so the limit is set explicitly: the signed inner gas plus overhead.
-    const hash = await client.writeContract({ ...sim, gas: request.gas + 150_000n });
+    const hash = await sendInTurn(() => client.writeContract({ ...sim, gas: request.gas + 150_000n }));
     const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 60_000 });
     if (receipt.status !== "success") {
       res.status(422).json({ error: "The transaction reverted on-chain.", txHash: hash });
@@ -206,7 +191,7 @@ relayRouter.post("/sale", async (req, res) => {
     // Both signatures just passed the simulation, so this is a real sale. Saved
     // alongside the transaction, so it adds no waiting and can't block it.
     const saving = saveLocalAmount(b.merchant, b.saleRef, BigInt(b.amount), b.local);
-    const hash = await client.writeContract({ ...sim, gas: 600_000n });
+    const hash = await sendInTurn(() => client.writeContract({ ...sim, gas: 600_000n }));
     // The simulation already passed, so the sale is all but certain. Don't keep
     // the customer staring at a spinner: answer within 20s even if QIE is slow.
     const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 20_000 }).catch(() => null);
@@ -258,9 +243,11 @@ relayRouter.post("/pending", async (req, res) => {
     res.status(400).json({ error: "malformed sale" });
     return;
   }
-  // Bigger than QIE's contract takes: kept in the shop's own record, and only
-  // when the shop wrote that exact sale down first.
-  if (amount <= 0n || amount > MAX_RECORD_UNITS || (amount > MAX_ONCHAIN_UNITS && !(await isWrittenDown(getAddress(b.merchant), b.saleRef, amount)))) {
+  // When the shop signed for this exact sale first, Veriga puts it on QIE by
+  // itself, whatever its size. The older contract stops at $5,000 and needs the
+  // shop's own key.
+  const writtenDown = amount > 0n && (await isWrittenDown(getAddress(b.merchant), b.saleRef, amount));
+  if (amount <= 0n || amount > MAX_RECORD_UNITS || (amount > MAX_ONCHAIN_UNITS && !writtenDown)) {
     res.status(400).json({ error: "AmountTooLarge" });
     return;
   }
@@ -292,19 +279,20 @@ relayRouter.post("/pending", async (req, res) => {
     res.status(409).json({ error: "SaleRefUsed" });
     return;
   }
+  const auto = writtenDown && ledgerOn();
   if (!existing) {
-    await db.pendingSale.create({ data: { saleRef, merchant, customer, amount: amount.toString(), deadline: deadline.toString(), customerSig: b.customerSignature } });
+    await db.pendingSale.create({ data: { ledger: auto, saleRef, merchant, customer, amount: amount.toString(), deadline: deadline.toString(), customerSig: b.customerSignature } });
   }
   const local = await saveLocalAmount(merchant, saleRef, amount, b.local);
   const soldBy = await noteTeamConfirmation(merchant, saleRef, amount);
   const label = local ? localLabel(local) : `$${(Number(amount) / 1e6).toFixed(2)}`;
   await notifyMerchant(merchant, {
     title: soldBy ? `${soldBy} sold ${label}` : `Customer confirmed ${label}`,
-    body: amount > MAX_ONCHAIN_UNITS ? "It is in your sales record." : soldBy ? "The customer confirmed it. Open Veriga to save it on QIE." : "Open Veriga and approve it in your wallet to save it on QIE.",
-    url: soldBy || amount > MAX_ONCHAIN_UNITS ? "/dashboard/today" : "/sell",
+    body: auto || amount > MAX_ONCHAIN_UNITS ? "The customer confirmed it. It is in your sales record." : soldBy ? "The customer confirmed it. Open Veriga to save it on QIE." : "Open Veriga and approve it in your wallet to save it on QIE.",
+    url: soldBy || auto || amount > MAX_ONCHAIN_UNITS ? "/dashboard/today" : "/sell",
     tag: `pending-${saleRef.slice(2, 14)}`,
   });
-  res.json({ ok: true });
+  res.json({ ok: true, auto });
 });
 
 relayRouter.get("/pending/:saleRef", async (req, res) => {
@@ -346,7 +334,7 @@ relayRouter.post("/gas", async (req, res) => {
       res.status(403).json({ error: decision.reason });
       return;
     }
-    const hash = await client.sendTransaction({ to: wallet, value: decision.amountWei, gas: 21_000n });
+    const hash = await sendInTurn(() => client.sendTransaction({ to: wallet, value: decision.amountWei, gas: 21_000n }));
     const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 60_000 });
     if (receipt.status !== "success") {
       res.status(422).json({ error: "The top-up did not go through.", txHash: hash });

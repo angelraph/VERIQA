@@ -1,6 +1,7 @@
 import { Router, type Response } from "express";
 import { getAddress, isAddress } from "viem";
 import { db } from "../db";
+import { needShop } from "../growth/shop";
 import { baseUnitsToUSD } from "../trust/deriveInputs";
 import { verifyAction } from "../growth/auth";
 import { computeToday, typedTotals, visitState, weeklyLeaders } from "../growth/compute";
@@ -18,10 +19,6 @@ import { flaggedWallets, teamWallets } from "./traction";
 export const growthRouter = Router();
 
 const bad = (res: Response, status: number, error: string) => res.status(status).json({ error });
-
-async function requireMerchant(wallet: `0x${string}`) {
-  return db.merchant.findUnique({ where: { wallet }, select: { wallet: true, profileURI: true, qieName: true } });
-}
 
 // Today
 
@@ -78,7 +75,7 @@ growthRouter.get("/reward/:merchant", async (req, res) => {
 growthRouter.post("/reward", async (req, res) => {
   const v = await verifyAction(req.body, "reward.set");
   if (!v.ok) return bad(res, 401, v.reason);
-  if (!(await requireMerchant(v.signer))) return bad(res, 403, "only a registered shop can set a reward");
+  if (!(await needShop(res, v.signer, "only a registered shop can set a reward"))) return;
   const p = v.payload as { everyN?: unknown; text?: unknown };
   const everyN = Number(p.everyN);
   const text = typeof p.text === "string" ? p.text.trim().slice(0, 80) : "";
@@ -131,7 +128,7 @@ growthRouter.post("/push/subscribe", async (req, res) => {
   if (!pushConfigured()) return bad(res, 503, "alerts are not switched on yet");
   const v = await verifyAction(req.body, "push.subscribe");
   if (!v.ok) return bad(res, 401, v.reason);
-  if (!(await requireMerchant(v.signer))) return bad(res, 403, "only a registered shop can get sale alerts");
+  if (!(await needShop(res, v.signer, "only a registered shop can get sale alerts"))) return;
   const p = v.payload as { endpoint?: unknown; p256dh?: unknown; auth?: unknown };
   if (typeof p.endpoint !== "string" || !/^https:\/\//.test(p.endpoint) || p.endpoint.length > 1000 || typeof p.p256dh !== "string" || typeof p.auth !== "string") {
     return bad(res, 400, "bad subscription");

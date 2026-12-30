@@ -17,9 +17,8 @@ import { WhatsAppIcon } from "@/components/WhatsAppIcon";
 /// The customer's side of a cash sale. The offer arrives in the URL fragment,
 /// which is never sent to a server. The phone key co-signs and the relayer
 /// records the sale on QIE. No app, no wallet, no fee.
-/// QIE's contract takes a cash sale up to $5,000. A bigger one is confirmed the
-/// same way and kept in the shop's own record.
-const ON_QIE_UNITS = 5_000_000_000n;
+/// A longer number needs smaller letters.
+const LONG_UNITS = 5_000_000_000n;
 
 export default function ConfirmSalePage() {
   const { t, lang } = useLang();
@@ -57,7 +56,7 @@ export default function ConfirmSalePage() {
   const visits = useQuery({
     queryKey: ["visits", offer?.merchant, customer, txHash],
     queryFn: () => fetchVisits(offer!.merchant, customer!),
-    enabled: Boolean(offer && customer && state === "done" && offer.amount <= ON_QIE_UNITS),
+    enabled: Boolean(offer && customer && state === "done"),
     refetchInterval: (q) => ((q.state.data?.visits ?? 0) > 0 || q.state.dataUpdateCount > 40 ? false : 3000),
   });
 
@@ -84,7 +83,7 @@ export default function ConfirmSalePage() {
   }
 
   const usd = Number(offer.amount) / 1e6;
-  const big = offer.amount > ON_QIE_UNITS;
+  const big = offer.amount > LONG_UNITS;
   const secondsLeft = Number(offer.deadline) - now;
   const expired = secondsLeft <= 0;
   const profile = decodeProfile(merchant.data?.profileURI);
@@ -144,9 +143,9 @@ export default function ConfirmSalePage() {
             ✓
           </div>
           <h1 className="mt-4 text-2xl font-bold">{t("c.thanks")}</h1>
-          <p className="mt-2 text-ink-500">{big ? t("c.bigDone", { shop }) : t("c.helped")}</p>
+          <p className="mt-2 text-ink-500">{t("c.helped")}</p>
           {nth && <div className="mt-3 text-sm font-semibold text-violet-700">{t("c.visit").replace("{n}", nth).replace("{shop}", shop)}</div>}
-          {pendingShop && !big && <div className="mt-3 rounded-xl bg-violet-50 p-3 text-sm text-violet-900">{t("c.shopSaves")}</div>}
+          {pendingShop && <div className="mt-3 rounded-xl bg-violet-50 p-3 text-sm text-violet-900">{t("c.shopSaves")}</div>}
           {txHash && (
             <div className="mt-3 text-sm">
               <TxLink hash={txHash} label={t("sell.recorded")} />
@@ -167,11 +166,9 @@ export default function ConfirmSalePage() {
           )
         )}
 
-        {!big && (
-          <Link href="/me/receipts" className="block rounded-full bg-ink-900 py-3.5 text-center font-semibold text-white">
-            {t("c.seeReceipts")}
-          </Link>
-        )}
+        <Link href="/me/receipts" className="block rounded-full bg-ink-900 py-3.5 text-center font-semibold text-white">
+          {t("c.seeReceipts")}
+        </Link>
         {friend.data?.text && customer && !samePhone ? (
           <Card className="text-center">
             <div className="font-bold">🎁 {t("f.invite").replace("{reward}", friend.data.text)}</div>
@@ -260,7 +257,7 @@ export default function ConfirmSalePage() {
         <ErrorText error={error} />
       </Card>
       <p className="px-4 text-center text-xs leading-5 text-ink-400">
-        {big ? t("c.bigNote") : t("c.privacy")}
+        {t("c.privacy")}
       </p>
     </div>
   );

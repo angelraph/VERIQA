@@ -1,6 +1,7 @@
 import { Router, type Response } from "express";
 import { getAddress, isAddress } from "viem";
 import { db } from "../db";
+import { needShop } from "../growth/shop";
 import { verifyAction } from "../growth/auth";
 import { decodeProfileURI } from "../growth/profile";
 import { notifyMerchant } from "../growth/push";
@@ -27,7 +28,7 @@ friendsRouter.get("/:merchant", async (req, res) => {
 friendsRouter.post("/", async (req, res) => {
   const v = await verifyAction(req.body, "friend.set");
   if (!v.ok) return bad(res, 401, v.reason);
-  if (!(await db.merchant.findUnique({ where: { wallet: v.signer }, select: { wallet: true } }))) return bad(res, 403, "only a registered shop can set a reward");
+  if (!(await needShop(res, v.signer, "only a registered shop can set a reward"))) return;
   const raw = (v.payload as { text?: unknown }).text;
   const text = typeof raw === "string" ? raw.trim().slice(0, 80) : "";
   if (!text) await db.friendReward.deleteMany({ where: { merchantWallet: v.signer } });

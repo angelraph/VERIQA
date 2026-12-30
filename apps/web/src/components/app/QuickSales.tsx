@@ -52,7 +52,7 @@ export function QuickSalesCard({ id, quick, since }: { id: ReturnType<typeof use
         <div>
           <h2 className="font-semibold">Saved without scanning</h2>
           <p className="mt-1 max-w-xl text-sm text-ink-500">
-            Real sales, counted in all your totals. Only your shop can see them.
+            Real sales, counted in all your totals and recorded on QIE. Only your shop can see the amounts.
           </p>
         </div>
         {rows.length > 0 && (
@@ -81,7 +81,7 @@ export function QuickSalesCard({ id, quick, since }: { id: ReturnType<typeof use
                     {new Date(s.timestamp).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
                     {s.seller && ` · ${s.seller}`}
                     {s.waiting && " · waiting for network"}
-                    {s.customerConfirmed && <span className="text-mint-600"> · customer confirmed{s.amountUSD <= 5000 && ", saving on QIE"}</span>}
+                    {s.customerConfirmed && <span className="text-mint-600"> · customer confirmed</span>}
                   </div>
                 </div>
                 {s.cancelledAt ? (

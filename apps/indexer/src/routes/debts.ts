@@ -1,6 +1,7 @@
 import { MAX_RECORD_UNITS } from "../growth/team";
 import { Router, type Response } from "express";
 import { db } from "../db";
+import { needShop } from "../growth/shop";
 import { verifyAction } from "../growth/auth";
 import { cents, debtBalance, debtView, isWaiting, toClear, waitingTotal, type DebtRow } from "../growth/debts";
 import { decodeProfileURI } from "../growth/profile";
@@ -32,7 +33,7 @@ const who = (d: DebtRow) => d.customerLabel || (d.direction === "supplier" ? "Yo
 debtsRouter.post("/", async (req, res) => {
   const v = await verifyAction(req.body, "debt.create");
   if (!v.ok) return bad(res, 401, v.reason);
-  if (!(await db.merchant.findUnique({ where: { wallet: v.signer }, select: { wallet: true } }))) return bad(res, 403, "only a registered shop can record a debt");
+  if (!(await needShop(res, v.signer, "only a registered shop can record a debt"))) return;
   const p = v.payload as Record<"id" | "amount" | "customerLabel" | "note" | "local" | "direction" | "dueAt" | "paidNow" | "rebate", unknown>;
   if (typeof p.id !== "string" || !ID.test(p.id)) return bad(res, 400, "bad id");
   if (p.direction !== undefined && p.direction !== "customer" && p.direction !== "supplier") return bad(res, 400, "bad direction");

@@ -4,6 +4,7 @@ import type { PrivateKeyAccount } from "viem/accounts";
 import { createPublicClient, http, recoverTypedDataAddress } from "viem";
 import { FORWARD_REQUEST_TYPES, SALE_TYPES, forwarderDomain, receiptsDomain, activeChain } from "@veriga/shared";
 import { API_BASE, ADDR, CHAIN_ID } from "./config";
+import { sendToQie } from "./ledger";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -148,7 +149,7 @@ export async function offerSignedByMerchant(o: Pick<SaleOffer, "merchant" | "amo
 export async function confirmSale(customer: PrivateKeyAccount, offer: SaleOffer) {
   const customerSignature = await signConfirmation(customer, offer);
   if (needsShopApproval(offer)) {
-    await post<{ ok: true }>("/relay/pending", {
+    const { auto } = await post<{ ok: true; auto?: boolean }>("/relay/pending", {
       merchant: offer.merchant,
       customer: customer.address,
       amount: offer.amount,
@@ -157,7 +158,9 @@ export async function confirmSale(customer: PrivateKeyAccount, offer: SaleOffer)
       customerSignature,
       local: offer.local,
     });
-    return { txHash: null as `0x${string}` | null, pendingShop: true };
+    // Veriga puts it on QIE by itself, unless the shop's own wallet has to.
+    if (auto) sendToQie();
+    return { txHash: null as `0x${string}` | null, pendingShop: !auto };
   }
   const { txHash } = await post<{ txHash: `0x${string}` }>("/relay/sale", {
     merchant: offer.merchant,

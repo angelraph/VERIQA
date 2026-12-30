@@ -31,6 +31,8 @@ export function flaggedWallets(): Set<string> {
   );
 }
 
+export const CASH_SALE_CAP_USD = 5_000;
+
 export interface TractionPayment {
   receiptId: string;
   merchantWallet: string;
@@ -67,7 +69,9 @@ export function computeTraction(
   const organic = payments.filter(isOrganic);
   const weekAgo = now.getTime() - 7 * 86_400_000;
 
-  const sumUSD = (ps: TractionPayment[]) => ps.reduce((s, p) => s + baseUnitsToUSD(p.amount), 0);
+  // A cash sale can be any size and costs nothing to make up, so each one adds at
+  // most this much here. One shop can't inflate the public total by itself.
+  const sumUSD = (ps: TractionPayment[]) => ps.reduce((s, p) => s + (p.tier === 1 ? Math.min(baseUnitsToUSD(p.amount), CASH_SALE_CAP_USD) : baseUnitsToUSD(p.amount)), 0);
   const settled = organic.filter((p) => p.tier === 0);
   const attested = organic.filter((p) => p.tier === 1);
   const customers = new Set(organic.map((p) => p.payer.toLowerCase()));

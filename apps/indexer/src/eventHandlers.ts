@@ -11,7 +11,8 @@ export interface MerchantRegisteredEvent {
 }
 
 export interface PaymentRecordedEvent {
-  receiptId: bigint;
+  /** A number from PaymentReceipts, or "L" and a number from SalesLedger. */
+  receiptId: bigint | string;
   merchant: string;
   payer: string;
   amount: bigint;

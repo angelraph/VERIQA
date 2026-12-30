@@ -6,6 +6,7 @@ export const ADDR = {
   registry: contractAddresses.merchantRegistry,
   receipts: contractAddresses.paymentReceipts,
   pool: contractAddresses.workingCapitalPool,
+  ledger: contractAddresses.salesLedger,
   oracle: contractAddresses.trustScoreOracle,
   forwarder: contractAddresses.forwarder,
   vault: contractAddresses.lenderVault,

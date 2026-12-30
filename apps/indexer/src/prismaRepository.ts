@@ -49,6 +49,8 @@ export class PrismaRepository implements Repository {
   async insertPaymentIfNotExists(r: PaymentInsertRecord): Promise<boolean> {
     const existing = await db.payment.findUnique({ where: { receiptId: r.receiptId } });
     if (existing) return false;
+    // One cash sale counts once, even if it reaches both contracts.
+    if (r.tier === 1 && (await db.payment.findFirst({ where: { merchantWallet: r.merchantWallet, invoiceRef: r.invoiceRef, tier: 1 }, select: { receiptId: true } }))) return false;
     await db.payment.create({ data: r });
     // Crypto payments arrive straight from the customer's wallet, so the
     // indexer is the first to see them. (Cash sales alert from the relayer.)

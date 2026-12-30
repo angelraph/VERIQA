@@ -8,5 +8,6 @@ export * from "./abi/workingCapitalPool";
 export * from "./abi/erc20";
 export * from "./abi/verigaForwarder";
 export * from "./abi/lenderVault";
+export * from "./abi/salesLedger";
 export * from "./qie";
 export * from "./advance";

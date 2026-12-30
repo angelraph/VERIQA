@@ -7,14 +7,14 @@ export default function PrivacyPage() {
   return (
     <>
       <PageHero eyebrow="Legal" title="Privacy" ribbon={false}>
-        <p className="mt-4 text-ink-500">Last updated 26 December 2026. Short version: we collect as little as we can, and most of what exists is on a public blockchain by design.</p>
+        <p className="mt-4 text-ink-500">Last updated 30 December 2026. Short version: we collect as little as we can, and most of what exists is on a public blockchain by design.</p>
       </PageHero>
       <article className="container-page prose-veriga max-w-3xl pb-20">
         <h2>What&apos;s public</h2>
         <ul>
           <li>Your shop name, category, city and currency, if you entered them</li>
           <li>Your shop&apos;s address and linked .qie name</li>
-          <li>Every receipt: amount, time, evidence type and the customer&apos;s anonymous address</li>
+          <li>Every sale a customer confirmed: amount, time, evidence type and the customer&apos;s anonymous address</li>
           <li>Your score, advances and repayment history</li>
         </ul>
         <p>This is public on purpose. It&apos;s what lets a lender trust your record without trusting us.</p>
@@ -42,7 +42,8 @@ export default function PrivacyPage() {
         <p>
           If a shop saves a sale without the customer, our server keeps the amount, the time and the seller&apos;s name if there is one. When someone joins a shop to sell for it, we keep the name they type and
           their phone&apos;s anonymous address, so the owner can approve or remove them. We also keep who rang up
-          a confirmed sale. None of this goes on the blockchain, and only the shop can open it.
+          a confirmed sale. Only the shop can open this. The blockchain gets a seal of the sale: the shop&apos;s address, the time and a code made from the signed record. It shows that a
+          sale was recorded, but not the amount, the seller or anything about the customer. A seal can&apos;t be deleted. The amount stays with us and with the shop, which can show it to someone it chooses.
         </p>
         <h2>Bring a friend</h2>
         <p>

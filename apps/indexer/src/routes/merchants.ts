@@ -10,6 +10,7 @@ import { computeWeeklyStats } from "../insights/computeStats";
 import { generateTemplateSummary } from "../insights/template";
 import { flaggedWallets } from "./traction";
 import { loadLocalAmounts } from "../growth/saleLocal";
+import { shopState } from "../growth/shop";
 
 export const merchantsRouter = Router();
 
@@ -22,7 +23,9 @@ export async function resolveMerchantParam(param: string): Promise<string | null
 }
 
 async function loadMerchantState(wallet: string, now = new Date()) {
-  const merchant = await db.merchant.findUnique({ where: { wallet } });
+  let merchant = await db.merchant.findUnique({ where: { wallet } });
+  // Opened a moment ago: read it from QIE now, so its name shows at once.
+  if (!merchant && (await shopState(wallet, 3_000)) === "shop") merchant = await db.merchant.findUnique({ where: { wallet } });
   if (!merchant) return null;
   const [payments, repaid, defaults, openAdvance, lastCheckpoint] = await Promise.all([
     db.payment.findMany({ where: { merchantWallet: wallet }, select: { payer: true, amount: true, timestamp: true, tier: true } }),

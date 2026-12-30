@@ -14,5 +14,6 @@ export const contractAddresses = {
   trustScoreOracle: env(process.env.TRUST_SCORE_ORACLE_ADDRESS, process.env.NEXT_PUBLIC_TRUST_SCORE_ORACLE_ADDRESS),
   workingCapitalPool: env(process.env.WORKING_CAPITAL_POOL_ADDRESS, process.env.NEXT_PUBLIC_WORKING_CAPITAL_POOL_ADDRESS),
   forwarder: env(process.env.FORWARDER_ADDRESS, process.env.NEXT_PUBLIC_FORWARDER_ADDRESS),
+  salesLedger: env(process.env.SALES_LEDGER_ADDRESS, process.env.NEXT_PUBLIC_SALES_LEDGER_ADDRESS) || ("0x6B971b53BE5eF91375955B3c5Fb081D1123a0466" as const),
   lenderVault: env(process.env.LENDER_VAULT_ADDRESS, process.env.NEXT_PUBLIC_LENDER_VAULT_ADDRESS),
 };

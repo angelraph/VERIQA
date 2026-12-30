@@ -18,7 +18,7 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     group: "Customers",
     q: "What if my customer has no smartphone, or doesn't want to scan?",
-    a: "Tap \"Save without scanning\". It is a real sale: it goes into your sales record and counts in all your totals, and your customer does nothing. Only you can see it. The one thing it doesn't change is the trust score lenders look at, because that uses sales a customer confirmed.",
+    a: "Tap \"Save without scanning\". It is a real sale: it goes into your sales record, counts in all your totals and is recorded on QIE, and your customer does nothing. On QIE it is sealed, like a closed envelope: anyone can see your shop recorded a sale that day, but only you can see the amount. You can open the seal for a lender whenever you want. Your trust score uses sales a customer confirmed.",
   },
   {
     group: "Getting started",
@@ -43,7 +43,7 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     group: "Getting started",
     q: "How big can one sale be?",
-    a: "Up to $100,000,000, with or without scanning. A scanned cash or transfer sale of up to $5,000 is also saved on QIE, where lenders can check it. A bigger one stays in your own sales record, with your customer's confirmation if they scanned.",
+    a: "Up to $100,000,000, with or without scanning, and every one goes on QIE. A scanned sale shows its amount there, so lenders can check it. A sale saved without scanning is sealed, so only you see the amount.",
   },
   {
     group: "Credit",
@@ -58,7 +58,7 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     group: "Trust and data",
     q: "Who can see my sales?",
-    a: "Receipts live on the public QIE blockchain, which is what lets lenders verify them without trusting us. Customers appear only as anonymous addresses. Receipts never hold a customer's name or phone number. If a shop uses the debt book, the name it types is saved privately for that shop, never on the blockchain. You choose what goes in your shop profile.",
+    a: "Scanned sales live on the public QIE blockchain with their amounts, which is what lets lenders verify them without trusting us. Sales you save without scanning are there too, but sealed, so strangers can't see the amounts. Customers appear only as anonymous addresses. Receipts never hold a customer's name or phone number. If a shop uses the debt book, the name it types is saved privately for that shop, never on the blockchain. You choose what goes in your shop profile.",
   },
   {
     group: "Getting started",

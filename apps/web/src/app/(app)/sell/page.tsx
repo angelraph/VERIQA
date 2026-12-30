@@ -6,7 +6,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { parseUnits, encodeFunctionData } from "viem";
 import { useQuery } from "@tanstack/react-query";
 import { useReadContract } from "wagmi";
-import { paymentReceiptsAbi } from "@veriga/shared";
+import { paymentReceiptsAbi, salesLedgerAbi } from "@veriga/shared";
 import { ADDR } from "@/lib/config";
 import { useShop, ShopGate } from "@/components/app/useShop";
 import { signSaleOffer, encodeOffer, unsignedOffer, needsShopApproval, fetchPendingConfirmation, OfferSignatureError, type SaleOffer } from "@/lib/relay";
@@ -23,12 +23,11 @@ import { removeQuickSale, saveQuickSale } from "@/lib/quickSales";
 const cashier = () => (isStaffDevice() ? getStaffName() ?? undefined : undefined);
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"];
-/// QIE's contract refuses a customer-confirmed cash sale above this. A bigger
-/// one is still confirmed by the customer, and kept in the shop's own record.
+/// The older receipts contract stops here. Veriga puts a bigger sale, and any sale
+/// by a sales person, on QIE by itself through SalesLedger.
 const CASH_CAP_UNITS = 5_000_000_000n;
 const SAVE_CAP_UNITS = 100_000_000_000_000n;
-/// A sales person's QR sale goes on QIE from the owner's phone, so the owner
-/// needs time to open Veriga.
+/// Long enough for a phone that is offline when the customer confirms.
 const TEAM_OFFER_SECONDS = 30 * 86_400;
 const PAID_BY_KEY = "veriga.paidBy";
 const BROKEN_KEY = "veriga.walletTypedSigBroken";
@@ -99,6 +98,15 @@ function Sell() {
     args: offer && shop ? [shop, offer.saleRef] : undefined,
     query: { enabled: Boolean(offer && shop && !indexed), refetchInterval: 2_000 },
   });
+
+  const onLedger = useReadContract({
+    address: ADDR.ledger,
+    abi: salesLedgerAbi,
+    functionName: "confirmed",
+    args: offer && shop ? [shop, offer.saleRef] : undefined,
+    query: { enabled: Boolean(ADDR.ledger && offer && shop && !indexed && (member || offer.amount > CASH_CAP_UNITS)), refetchInterval: (q) => (q.state.data ? false : 2_000) },
+  });
+  const onQie = onChain.data === true || onLedger.data === true;
 
   function choosePaidBy(x: "cash" | "transfer") {
     setPaidBy(x);
@@ -206,7 +214,7 @@ function Sell() {
   const pending = useQuery({
     queryKey: ["pending-confirmation", offer?.saleRef],
     queryFn: () => fetchPendingConfirmation(offer!.saleRef),
-    enabled: Boolean(offer && needsShopApproval(offer) && onChain.data !== true && !indexed),
+    enabled: Boolean(offer && needsShopApproval(offer) && !onQie && !indexed),
     refetchInterval: (q) => (q.state.data ? false : 2_000),
   });
   /// These are saved in the shop's record the moment the customer confirms.
@@ -214,7 +222,7 @@ function Sell() {
   const inRecord = Boolean(member) || big;
   const confirmed =
     indexed ??
-    (offer && (onChain.data === true || approvedTx || (inRecord && pending.data))
+    (offer && (onQie || approvedTx || (inRecord && pending.data))
       ? { amountUSD: Number(offer.amount) / 1e6, txHash: approvedTx ?? ("" as string) }
       : undefined);
   async function approveSale() {
@@ -294,7 +302,7 @@ function Sell() {
               <div className="mt-4 text-xl font-bold">{t("sell.confirmed")}</div>
               <div className="mt-1 text-ink-500">{money.fmt(confirmed.amountUSD)}</div>
               <div className="mt-3 text-sm">
-                {confirmed.txHash ? <TxLink hash={confirmed.txHash} label={t("sell.recorded")} /> : <span className="text-ink-500">{big ? t("sell.inRecord") : member && onChain.data !== true ? t("tm.ownerSaves") : t("sell.recorded")}</span>}
+                {confirmed.txHash ? <TxLink hash={confirmed.txHash} label={t("sell.recorded")} /> : <span className="text-ink-500">{inRecord && !onQie ? t("sell.goingOn") : t("sell.recorded")}</span>}
               </div>
               {indexed && !member && <NameCustomer payer={indexed.payer} />}
               <Button

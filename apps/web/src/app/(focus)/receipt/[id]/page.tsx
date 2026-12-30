@@ -45,7 +45,7 @@ export default function ReceiptPage({ params }: { params: { id: string } }) {
               </span>
               <span className="text-sm font-semibold">Receipt #{d.receiptId}</span>
             </div>
-            <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-semibold">Soulbound</span>
+            <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-semibold">{d.receiptId.startsWith("L") ? "On QIE" : "Soulbound"}</span>
           </div>
         </div>
         <div className="-mt-10 px-6 pb-6">
@@ -79,7 +79,7 @@ export default function ReceiptPage({ params }: { params: { id: string } }) {
         Share this receipt
       </WhatsAppButton>
       <p className="px-4 text-center text-xs leading-5 text-ink-400">
-        This receipt is a soulbound token on QIE. It can&apos;t be moved or edited, which is what makes it useful as proof for returns, warranties and the shop&apos;s credit record.
+        {d.receiptId.startsWith("L") ? "This sale is recorded on QIE with the customer's signature." : "This receipt is a soulbound token on QIE."} It can&apos;t be moved or edited, which is what makes it useful as proof for returns, warranties and the shop&apos;s credit record.
       </p>
     </div>
   );

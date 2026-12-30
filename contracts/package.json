@@ -6,6 +6,7 @@
     "compile": "hardhat compile",
     "test": "hardhat test",
     "deploy": "hardhat run scripts/deploy.ts --network qieMainnet",
+    "deploy:ledger": "hardhat run scripts/deploy-ledger.ts --network qieMainnet",
     "deploy:testnet": "hardhat run scripts/deploy.ts --network qieTestnet",
     "test:fork": "hardhat test test/fork.mainnet.test.ts",
     "export-abis": "node scripts/export-abis.mjs",

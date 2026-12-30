@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { useReadContract } from "wagmi";
 import { formatUnits } from "viem";
-import { paymentReceiptsAbi, workingCapitalPoolAbi, explorerAddress } from "@veriga/shared";
+import { paymentReceiptsAbi, salesLedgerAbi, workingCapitalPoolAbi, explorerAddress } from "@veriga/shared";
 import { fetchTraction } from "@/lib/api";
 import { ADDR } from "@/lib/config";
 import { formatUSD, shorten } from "@/lib/money";
@@ -17,6 +17,7 @@ import { Testimonials } from "@/components/site/Testimonials";
 export default function TractionPage() {
   const t = useQuery({ queryKey: ["traction"], queryFn: fetchTraction, refetchInterval: 30_000 });
   const receiptsCount = useReadContract({ address: ADDR.receipts, abi: paymentReceiptsAbi, functionName: "nextReceiptId", query: { enabled: Boolean(ADDR.receipts), refetchInterval: 10_000 } });
+  const sealed = useReadContract({ address: ADDR.ledger, abi: salesLedgerAbi, functionName: "totalSealed", query: { enabled: Boolean(ADDR.ledger), refetchInterval: 10_000 } });
   const lent = useReadContract({ address: ADDR.pool, abi: workingCapitalPoolAbi, functionName: "totalLent", query: { enabled: Boolean(ADDR.pool) } });
   const repaid = useReadContract({ address: ADDR.pool, abi: workingCapitalPoolAbi, functionName: "totalRepaid", query: { enabled: Boolean(ADDR.pool) } });
   const o = t.data?.organic;
@@ -105,6 +106,10 @@ export default function TractionPage() {
                   <span className="font-semibold text-ink-900">{receiptsCount.data?.toString() ?? "Loading"}</span>
                 </li>
                 <li className="flex flex-wrap justify-between gap-2">
+                  <span>Sales sealed by shops, amounts hidden (raw)</span>
+                  <span className="font-semibold text-ink-900">{sealed.data?.toString() ?? (ADDR.ledger ? "Loading" : "0")}</span>
+                </li>
+                <li className="flex flex-wrap justify-between gap-2">
                   <span>Lent and repaid (raw)</span>
                   <span className="font-semibold text-ink-900">
                     {lent.data !== undefined ? formatUSD(Number(formatUnits(lent.data as bigint, 6))) : "Loading"} / {repaid.data !== undefined ? formatUSD(Number(formatUnits(repaid.data as bigint, 6))) : "Loading"}
@@ -115,6 +120,11 @@ export default function TractionPage() {
                 {ADDR.receipts && (
                   <a className="link" href={explorerAddress(ADDR.receipts)} target="_blank" rel="noreferrer">
                     PaymentReceipts on the explorer
+                  </a>
+                )}
+                {ADDR.ledger && (
+                  <a className="link" href={explorerAddress(ADDR.ledger)} target="_blank" rel="noreferrer">
+                    SalesLedger on the explorer
                   </a>
                 )}
                 {ADDR.pool && (

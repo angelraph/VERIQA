@@ -7,6 +7,7 @@ import type { LocalAmount, SaleRecord } from "@/lib/api";
 import { shorten, useMoney } from "@/lib/money";
 import { SellersCard } from "@/components/app/QuickSales";
 import { csvFile, saveFile } from "@/lib/debtText";
+import { downloadProof } from "@/lib/ledger";
 import { removeQuickSale, useQuickSales, type QuickSale } from "@/lib/quickSales";
 import { Button, Card, ErrorText, ShopBadge, TierBadge, TxLink, Stat, Empty } from "@/components/ui";
 
@@ -31,6 +32,19 @@ function RemoveSale({ s, busy, remove }: { s: QuickSale; busy: string | null; re
     <button disabled={busy === s.id} onClick={() => remove(s)} className="rounded-full px-3 py-1 text-xs font-medium text-ink-500 ring-1 ring-ink-200 disabled:opacity-40">
       Remove
     </button>
+  );
+}
+
+/// Where a sale is on QIE, and the owner's way to open its seal for a lender.
+function OnQie({ s, proof }: { s: QuickSale; proof: (s: QuickSale) => void }) {
+  if (!s.txHash) return s.cancelledAt ? null : <span className="text-xs text-ink-400">Going on QIE</span>;
+  return (
+    <span className="flex items-center gap-2 text-xs">
+      <TxLink hash={s.txHash} label="On QIE" />
+      <button onClick={() => proof(s)} className="link text-xs">
+        Proof
+      </button>
+    </span>
   );
 }
 
@@ -87,6 +101,15 @@ function Sales() {
     }
   }
 
+  async function proof(s: QuickSale) {
+    setError(null);
+    try {
+      await downloadProof(id, s.id);
+    } catch (e) {
+      setError(e);
+    }
+  }
+
   function download() {
     const lines = rows.map((r) => [
       when(r.timestamp),
@@ -96,7 +119,7 @@ function Sales() {
       r.shop ? r.shop.seller ?? "" : quick.sellers[r.invoiceRef.toLowerCase()] ?? "",
       r.shop ? (r.shop.cancelledAt ? "Removed" : r.shop.customerConfirmed ? "Customer confirmed" : "Saved by the shop") : r.tier === "settled" ? "Paid in crypto" : "Customer confirmed",
       r.shop ? "" : r.receiptId,
-      r.shop ? "" : r.txHash,
+      r.shop ? r.shop.txHash ?? "" : r.txHash,
     ]);
     saveFile("veriga-sales.csv", csvFile([["Date", "Currency", "Amount", "In US dollars", "Sold by", "Status", "Receipt", "QIE transaction"], ...lines]));
   }
@@ -115,7 +138,7 @@ function Sales() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold sm:text-3xl">Sales</h1>
-          <p className="mt-1 text-ink-500">Every sale in one place, scanned or not. Your trust score uses the ones your customers confirmed.</p>
+          <p className="mt-1 text-ink-500">Every sale in one place and on QIE, scanned or not. Strangers can't see the amount of a sale you saved without scanning.</p>
         </div>
         <div className="flex gap-2">
           <button onClick={download} disabled={!rows.length} className="rounded-full bg-white px-4 py-2 text-sm font-semibold ring-1 ring-ink-200 hover:ring-ink-300 disabled:opacity-40">
@@ -196,7 +219,10 @@ function Sales() {
                       <ShopBadge confirmed={r.shop.customerConfirmed} />
                       {r.shop.seller && <span className="truncate text-xs text-ink-600">{r.shop.seller}</span>}
                     </span>
-                    <RemoveSale s={r.shop} busy={busy} remove={remove} />
+                    <span className="flex items-center gap-3">
+                      <OnQie s={r.shop} proof={proof} />
+                      <RemoveSale s={r.shop} busy={busy} remove={remove} />
+                    </span>
                   </div>
                 </li>
               ) : (
@@ -235,7 +261,9 @@ function Sales() {
                 {shown.map((r) =>
                   r.shop ? (
                     <tr key={r.receiptId}>
-                      <td className="px-5 py-3 text-ink-400">None</td>
+                      <td className="px-5 py-3">
+                        <OnQie s={r.shop} proof={proof} />
+                      </td>
                       <td className="px-3 py-3 text-ink-600">{when(r.timestamp)}</td>
                       <td className="px-3 py-3">
                         <ShopBadge confirmed={r.shop.customerConfirmed} />

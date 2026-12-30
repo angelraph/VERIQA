@@ -19,18 +19,18 @@ let lastRun = 0;
 let inflight: Promise<void> | null = null;
 const repo = new PrismaRepository();
 
-async function acquireLease(now: number): Promise<boolean> {
-  await db.indexerState.upsert({ where: { key: LOCK_KEY }, update: {}, create: { key: LOCK_KEY, lastBlock: "0" } });
-  const row = await db.indexerState.findUnique({ where: { key: LOCK_KEY } });
+export async function acquireLease(now: number, key = LOCK_KEY, ms = LEASE_MS): Promise<boolean> {
+  await db.indexerState.upsert({ where: { key }, update: {}, create: { key, lastBlock: "0" } });
+  const row = await db.indexerState.findUnique({ where: { key } });
   const held = Number(row?.lastBlock ?? "0");
-  if (held > now - LEASE_MS) return false;
+  if (held > now - ms) return false;
   // Compare-and-set: only one instance can move the lease from the value it read.
-  const res = await db.indexerState.updateMany({ where: { key: LOCK_KEY, lastBlock: row?.lastBlock ?? "0" }, data: { lastBlock: String(now) } });
+  const res = await db.indexerState.updateMany({ where: { key, lastBlock: row?.lastBlock ?? "0" }, data: { lastBlock: String(now) } });
   return res.count === 1;
 }
 
-async function releaseLease(): Promise<void> {
-  await db.indexerState.update({ where: { key: LOCK_KEY }, data: { lastBlock: "0" } }).catch(() => undefined);
+export async function releaseLease(key = LOCK_KEY): Promise<void> {
+  await db.indexerState.update({ where: { key }, data: { lastBlock: "0" } }).catch(() => undefined);
 }
 
 export async function syncNow(): Promise<{ ran: boolean }> {

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { postAction, type ActionSigner } from "./appActions";
 import type { LocalAmount } from "./api";
+import { sendToQie } from "./ledger";
 
 /// Sales the shop saves without the customer. Each one is kept on this phone
 /// first and sent right after, so a dropped network never loses a sale.
@@ -14,8 +15,10 @@ export interface QuickSale {
   seller: string | null;
   timestamp: string;
   cancelledAt: string | null;
-  /// The customer confirmed it with a sales person. It goes on QIE from the owner's phone.
+  /// The customer confirmed it, and it is on its way to QIE.
   customerConfirmed?: boolean;
+  /// Where it is on QIE, sealed so the amount stays private.
+  txHash?: string | null;
   /// Still on this phone, not sent yet.
   waiting?: boolean;
 }
@@ -75,6 +78,7 @@ export async function saveQuickSale(signer: Shop, sale: Omit<Queued, "shop" | "a
   inFlight.set(item.id, sent);
   try {
     await sent;
+    sendToQie();
     if (queued) drop(item.id);
     return "sent";
   } catch (e) {
@@ -92,6 +96,7 @@ export async function removeQuickSale(signer: Shop, id: string, forShop?: string
   drop(id);
   try {
     await postAction(`/growth/quick/${id}/cancel`, signer, "quick.cancel", { id, forShop });
+    sendToQie();
   } catch (e) {
     // It never reached the server, so taking it off this phone was enough.
     if (!waiting) throw e;
@@ -113,6 +118,7 @@ async function sendWaiting(signer: Shop): Promise<number> {
       }
       drop(item.id);
       sent++;
+      sendToQie();
     }
   } finally {
     sending = false;

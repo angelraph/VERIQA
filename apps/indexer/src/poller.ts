@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { parseEventLogs, type Log } from "viem";
-import { merchantRegistryAbi, paymentReceiptsAbi, workingCapitalPoolAbi } from "@veriga/shared";
+import { contractAddresses, merchantRegistryAbi, paymentReceiptsAbi, salesLedgerAbi, workingCapitalPoolAbi } from "@veriga/shared";
 import { publicClient, requireAddress } from "./chainClient";
 import { PrismaRepository } from "./prismaRepository";
 import {
@@ -15,6 +15,7 @@ import {
   handleAdvanceClosed,
   handleAdvanceDefaulted,
 } from "./eventHandlers";
+import { applyLedgerLog } from "./ledger";
 import type { Repository } from "./repository";
 
 const STATE_KEY = "lastBlock";
@@ -32,16 +33,18 @@ export async function pollRange(repo: Repository, fromBlock: bigint, toBlock: bi
     receipts: requireAddress("paymentReceipts"),
     pool: requireAddress("workingCapitalPool"),
   };
-  const [registryLogs, receiptLogs, poolLogs] = await Promise.all([
+  const [registryLogs, receiptLogs, poolLogs, ledgerLogs] = await Promise.all([
     publicClient.getLogs({ address: addresses.registry, fromBlock, toBlock }),
     publicClient.getLogs({ address: addresses.receipts, fromBlock, toBlock }),
     publicClient.getLogs({ address: addresses.pool, fromBlock, toBlock }),
+    contractAddresses.salesLedger ? publicClient.getLogs({ address: contractAddresses.salesLedger, fromBlock, toBlock }) : [],
   ]);
 
   const decoded: AnyDecoded[] = [
     ...(parseEventLogs({ abi: merchantRegistryAbi, logs: registryLogs as Log[] }) as unknown as AnyDecoded[]),
     ...(parseEventLogs({ abi: paymentReceiptsAbi, logs: receiptLogs as Log[], eventName: "PaymentRecorded" }) as unknown as AnyDecoded[]),
     ...(parseEventLogs({ abi: workingCapitalPoolAbi, logs: poolLogs as Log[] }) as unknown as AnyDecoded[]),
+    ...(parseEventLogs({ abi: salesLedgerAbi, logs: ledgerLogs as Log[] }) as unknown as AnyDecoded[]),
   ].sort((a, b) => (a.blockNumber === b.blockNumber ? a.logIndex - b.logIndex : Number(a.blockNumber - b.blockNumber)));
 
   const blockTimes = new Map<bigint, Date>();
@@ -90,6 +93,11 @@ export async function pollRange(repo: Repository, fromBlock: bigint, toBlock: bi
           txHash: log.transactionHash,
           blockNumber: log.blockNumber,
         });
+        break;
+      case "SaleSealed":
+      case "SaleRemoved":
+      case "SaleConfirmed":
+        await applyLedgerLog(repo, log);
         break;
       case "AdvanceRequested":
         await handleAdvanceRequested(repo, {

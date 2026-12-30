@@ -201,7 +201,7 @@ model DebtPayment {
 }
 
 /// A sale the shop saved without the customer, e.g. when they have no
-/// smartphone. Private to the shop and never counted as confirmed.
+/// smartphone. The amount is private to the shop. QIE keeps only a seal of it.
 model QuickSale {
   id             String    @id
   merchantWallet String
@@ -217,9 +217,16 @@ model QuickSale {
   confirmedAt    DateTime?
   createdAt      DateTime  @default(now())
   cancelledAt    DateTime?
+  /// What the phone signed, word for word. Its seal is on QIE (see src/ledger.ts).
+  proof          String?
+  ledgerTx       String?
+  removedProof   String?
+  removedTx      String?
+  ledgerTried    DateTime?
 
   @@index([merchantWallet, createdAt])
   @@index([memberWallet, createdAt])
+  @@index([ledgerTx, cancelledAt])
 }
 
 /// Someone who sells for a shop from their own phone, with their own key. They
@@ -248,6 +255,8 @@ model SaleSeller {
   amount         String?
   localCurrency  String?
   localAmount    Float?
+  /// The signed offer, for the seal that goes on QIE with the sale.
+  proof          String?
   createdAt      DateTime @default(now())
 
   @@index([merchantWallet, createdAt])
@@ -326,6 +335,10 @@ model PendingSale {
   amount      String
   deadline    String
   customerSig String
+  /// True when Veriga puts it on QIE by itself, without the shop's own key.
+  ledger      Boolean  @default(false)
+  ledgerTx    String?
+  ledgerTried DateTime?
   createdAt   DateTime @default(now())
 
   @@index([merchant])

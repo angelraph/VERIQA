@@ -7,7 +7,7 @@ export const receiptsRouter = Router();
 
 /// One receipt with the shop it belongs to, for the public receipt page.
 receiptsRouter.get("/:id", async (req, res) => {
-  if (!/^\d{1,20}$/.test(req.params.id)) {
+  if (!/^L?\d{1,20}$/.test(req.params.id)) {
     res.status(400).json({ error: "bad receipt id" });
     return;
   }

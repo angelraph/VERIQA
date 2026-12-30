@@ -14,6 +14,7 @@ const targets = {
   WorkingCapitalPool: "workingCapitalPool",
   VerigaForwarder: "verigaForwarder",
   LenderVault: "lenderVault",
+  SalesLedger: "salesLedger",
 };
 for (const [contract, name] of Object.entries(targets)) {
   const file = path.join(artifacts, `${contract}.sol`, `${contract}.json`);

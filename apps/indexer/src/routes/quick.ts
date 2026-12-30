@@ -1,7 +1,10 @@
 import type { QuickSale } from "@prisma/client";
 import { Router, type Response } from "express";
 import { db } from "../db";
+import { needShop } from "../growth/shop";
 import { verifyAction } from "../growth/auth";
+import { ledgerRef, sealOf, signedRecord } from "../ledger";
+import { contractAddresses } from "@veriga/shared";
 import { checkDebtAmount } from "../growth/saleLocal";
 import { MAX_RECORD_UNITS, memberOf } from "../growth/team";
 import { baseUnitsToUSD } from "../trust/deriveInputs";
@@ -9,8 +12,8 @@ import { getRates } from "./fx";
 
 /// Sales the shop saves by itself, for a customer with no smartphone or no
 /// time to scan. They are real sales in the shop's own record and count in all
-/// of its totals. They stay private and off QIE, so the trust score, lender
-/// statements and public numbers use only what a customer confirmed.
+/// of its totals. Each one goes on QIE as a seal that hides the amount. The trust
+/// score, lender statements and public numbers use what a customer confirmed.
 export const quickRouter = Router();
 
 const bad = (res: Response, status: number, error: string) => res.status(status).json({ error });
@@ -37,6 +40,7 @@ const view = (q: QuickSale) => ({
   timestamp: q.createdAt,
   cancelledAt: q.cancelledAt,
   customerConfirmed: q.confirmedAt !== null,
+  txHash: q.ledgerTx,
 });
 
 quickRouter.post("/", async (req, res) => {
@@ -46,7 +50,7 @@ quickRouter.post("/", async (req, res) => {
   // A sales person signs with their own key and names the shop they sell for.
   const member = p.forShop === undefined ? null : await memberOf(p.forShop, v.signer);
   if (p.forShop !== undefined && !member) return bad(res, 403, "you are not on this shop's team");
-  if (!member && !(await db.merchant.findUnique({ where: { wallet: v.signer }, select: { wallet: true } }))) return bad(res, 403, "only a registered shop can save a sale");
+  if (!member && !(await needShop(res, v.signer, "only a registered shop can save a sale"))) return;
   const merchantWallet = member?.merchantWallet ?? v.signer;
   if (typeof p.id !== "string" || !ID.test(p.id)) return bad(res, 400, "bad id");
   let units: bigint;
@@ -61,7 +65,7 @@ quickRouter.post("/", async (req, res) => {
   const sale = await db.quickSale.upsert({
     where: { id: p.id },
     update: {},
-    create: { id: p.id, merchantWallet, memberWallet: member?.memberWallet, amount: units.toString(), localCurrency: local?.currency, localAmount: local?.amount, seller: member?.name ?? sellerName(p.seller), createdAt: soldAt(p.at) },
+    create: { id: p.id, merchantWallet, memberWallet: member?.memberWallet, amount: units.toString(), localCurrency: local?.currency, localAmount: local?.amount, seller: member?.name ?? sellerName(p.seller), createdAt: soldAt(p.at), proof: signedRecord(merchantWallet, req.body) },
   });
   if (sale.merchantWallet !== merchantWallet || (member && sale.memberWallet !== v.signer)) return bad(res, 409, "that id is taken, try again");
   res.json({ sale: view(sale) });
@@ -89,11 +93,23 @@ quickRouter.post("/list", async (req, res) => {
   });
 });
 
+/// The signed record behind a seal, for the owner to show a lender. Whoever has it
+/// can check it on QIE with verifyRecord, without trusting Veriga.
+quickRouter.post("/proof", async (req, res) => {
+  const v = await verifyAction(req.body, "quick.proof");
+  if (!v.ok) return bad(res, 401, v.reason);
+  const id = (v.payload as { id?: unknown } | null)?.id;
+  const sale = typeof id === "string" ? await db.quickSale.findFirst({ where: { id, merchantWallet: v.signer } }) : null;
+  if (!sale) return bad(res, 404, "not found");
+  if (!sale.proof || !sale.ledgerTx) return bad(res, 409, "This sale is still on its way to QIE. Try again in a minute.");
+  res.json({ shop: sale.merchantWallet, saleRef: ledgerRef(sale.id), record: sale.proof, seal: sealOf(sale.proof), txHash: sale.ledgerTx, contract: contractAddresses.salesLedger });
+});
+
 /// A cashier's phone names who is selling when it shows a confirmation QR.
 quickRouter.post("/seller", async (req, res) => {
   const v = await verifyAction(req.body, "seller.set");
   if (!v.ok) return bad(res, 401, v.reason);
-  if (!(await db.merchant.findUnique({ where: { wallet: v.signer }, select: { wallet: true } }))) return bad(res, 403, "only a registered shop can do this");
+  if (!(await needShop(res, v.signer, "only a registered shop can do this"))) return;
   const p = v.payload as { saleRef?: unknown; seller?: unknown };
   const saleRef = typeof p.saleRef === "string" ? p.saleRef.toLowerCase() : "";
   const seller = sellerName(p.seller);
@@ -115,7 +131,7 @@ quickRouter.post("/:id/cancel", async (req, res) => {
   const member = forShop === undefined ? null : await memberOf(forShop, v.signer);
   if (forShop !== undefined && !member) return bad(res, 403, "you are not on this shop's team");
   const mine = member ? { id: req.params.id, merchantWallet: member.merchantWallet, memberWallet: v.signer, confirmedAt: null } : { id: req.params.id, merchantWallet: v.signer };
-  await db.quickSale.updateMany({ where: { ...mine, cancelledAt: null }, data: { cancelledAt: new Date() } });
+  await db.quickSale.updateMany({ where: { ...mine, cancelledAt: null }, data: { cancelledAt: new Date(), ledgerTried: null, removedProof: signedRecord(mine.merchantWallet, req.body) } });
   const sale = await db.quickSale.findFirst({ where: mine });
   if (!sale) return bad(res, 404, "not found");
   res.json({ sale: view(sale) });

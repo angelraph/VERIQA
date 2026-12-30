@@ -2,9 +2,11 @@ import type { TeamMember } from "@prisma/client";
 import { Router, type Response } from "express";
 import { getAddress, isAddress } from "viem";
 import { db } from "../db";
+import { shopState } from "../growth/shop";
 import { verifyAction } from "../growth/auth";
 import { checkDebtAmount } from "../growth/saleLocal";
 import { decodeProfileURI } from "../growth/profile";
+import { ledgerOn, signedRecord } from "../ledger";
 import { notifyMerchant } from "../growth/push";
 import { MAX_ONCHAIN_UNITS, MAX_RECORD_UNITS, memberId, memberOf } from "../growth/team";
 import { SharedRateLimiter } from "../relayer/sharedLimiter";
@@ -34,6 +36,7 @@ teamRouter.post("/join", async (req, res) => {
   const name = typeof p.name === "string" ? p.name.trim().slice(0, 40) : "";
   if (!shop || name.length < 2) return bad(res, 400, "bad shop or name");
   if (shop === v.signer) return bad(res, 400, "this phone already owns that shop");
+  if ((await shopState(shop)) === "new") return bad(res, 503, "This shop is being set up. Try again in a few seconds.");
   const found = await db.merchant.findUnique({ where: { wallet: shop }, select: { qieName: true, profileURI: true } });
   if (!found) return bad(res, 404, "shop not found");
   const id = memberId(shop, v.signer);
@@ -96,13 +99,12 @@ teamRouter.post("/set", async (req, res) => {
 });
 
 /// Before a sales person shows a QR, the sale is written down here. Only a sale
-/// on this list can later be saved on QIE by the owner's phone, and only for
-/// the same amount. The owner's own phone uses it too, for a sale too big for QIE.
+/// on this list is put on QIE for the shop, and only for the same amount. The owner's own phone uses it too, for a sale too big for QIE.
 teamRouter.post("/offer", async (req, res) => {
   const v = await verifyAction(req.body, "team.offer");
   if (!v.ok) return bad(res, 401, v.reason);
   const p = v.payload as { forShop?: unknown; saleRef?: unknown; amount?: unknown; local?: unknown };
-  const owner = p.forShop === v.signer && (await db.merchant.findUnique({ where: { wallet: v.signer }, select: { wallet: true } }));
+  const owner = p.forShop === v.signer && (await shopState(v.signer)) === "shop";
   const m = owner ? { merchantWallet: v.signer, name: "" } : await memberOf(p.forShop, v.signer);
   if (!m) return bad(res, 403, "you are not on this shop's team");
   const saleRef = typeof p.saleRef === "string" ? p.saleRef.toLowerCase() : "";
@@ -119,7 +121,7 @@ teamRouter.post("/offer", async (req, res) => {
   const row = await db.saleSeller.upsert({
     where: { id },
     update: {},
-    create: { id, merchantWallet: m.merchantWallet, saleRef, seller: m.name, memberWallet: v.signer, amount: units.toString(), localCurrency: local?.currency, localAmount: local?.amount },
+    create: { id, merchantWallet: m.merchantWallet, saleRef, seller: m.name, memberWallet: v.signer, amount: units.toString(), localCurrency: local?.currency, localAmount: local?.amount, proof: signedRecord(m.merchantWallet, req.body) },
   });
   if (row.memberWallet !== v.signer) return bad(res, 409, "that sale is taken, try again");
   res.json({ ok: true });
@@ -145,12 +147,13 @@ teamRouter.post("/sales", async (req, res) => {
       timestamp: q.createdAt,
       cancelledAt: q.cancelledAt,
       customerConfirmed: q.confirmedAt !== null,
+      txHash: q.ledgerTx,
     })),
   });
 });
 
-/// Team sales a customer confirmed that still have to be saved on QIE. The
-/// owner's phone does it, because only the shop's own key can.
+/// Team sales a customer confirmed that still have to be saved on QIE. Veriga
+/// does it by itself. Only without SalesLedger does the owner's phone have to.
 teamRouter.post("/todo", async (req, res) => {
   const v = await verifyAction(req.body, "todo.list");
   if (!v.ok) return bad(res, 401, v.reason);
@@ -168,10 +171,17 @@ teamRouter.post("/todo", async (req, res) => {
   const amounts = new Map(offers.map((o) => [o.saleRef, o.amount]));
   const done = new Set(saved.map((s) => s.invoiceRef));
   const soon = Math.floor(Date.now() / 1000) + 60;
+  const open = waiting.filter((w) => amounts.get(w.saleRef) === w.amount && !done.has(w.saleRef) && Number(w.deadline) > soon);
+  if (ledgerOn()) {
+    // Confirmed before Veriga could do this itself.
+    const older = open.filter((w) => !w.ledger).map((w) => w.saleRef);
+    if (older.length) await db.pendingSale.updateMany({ where: { saleRef: { in: older } }, data: { ledger: true } });
+    return res.json({ team, sales: [] });
+  }
   res.json({
     team,
-    sales: waiting
-      .filter((w) => amounts.get(w.saleRef) === w.amount && BigInt(w.amount) <= MAX_ONCHAIN_UNITS && !done.has(w.saleRef) && Number(w.deadline) > soon)
+    sales: open
+      .filter((w) => BigInt(w.amount) <= MAX_ONCHAIN_UNITS)
       .slice(0, 50)
       .map((w) => ({ saleRef: w.saleRef, customer: w.customer, amount: w.amount, deadline: w.deadline, customerSignature: w.customerSig })),
   });

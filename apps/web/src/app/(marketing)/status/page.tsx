@@ -147,7 +147,8 @@ function buildRows(h: HealthReport | undefined, failed: boolean): Row[] {
 
 const CONTRACTS: { name: string; address: string | undefined; what: string }[] = [
   { name: "MerchantRegistry", address: ADDR.registry, what: "Which wallets are registered shops" },
-  { name: "PaymentReceipts", address: ADDR.receipts, what: "Every sale, cash and crypto" },
+  { name: "PaymentReceipts", address: ADDR.receipts, what: "Crypto payments and receipts for cash sales" },
+  { name: "SalesLedger", address: ADDR.ledger, what: "Every other sale: sealed ones, and confirmed ones of any size" },
   { name: "WorkingCapitalPool", address: ADDR.pool, what: "Advances and automatic repayments" },
   { name: "TrustScoreOracle", address: ADDR.oracle, what: "Published trust scores" },
   { name: "VerigaForwarder", address: ADDR.forwarder, what: "Checks signatures on sponsored transactions" },

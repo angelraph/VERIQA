@@ -16,6 +16,7 @@ import { teamRouter } from "./routes/team";
 import { logRouter } from "./routes/log";
 import { actionHistory, catchAsync, deleteOldErrors, logError } from "./log";
 import { syncIfStale, syncNow } from "./sync";
+import { flushLedger } from "./ledger";
 import { probeHealth, type HealthReport } from "./health";
 
 const app = express();
@@ -72,10 +73,22 @@ app.get("/api/cron/sync", async (req, res) => {
     return;
   }
   try {
-    res.json({ ok: true, ...(await syncNow()) });
+    const synced = await syncNow();
+    res.json({ ok: true, ...synced, ledger: await flushLedger() });
   } catch (e) {
     await logError("cron-sync", e);
     res.status(500).json({ ok: false, error: (e as Error).message });
+  }
+});
+
+// Phones call this right after a sale, so it reaches QIE in seconds. It sends only
+// what already waits in the database, one server at a time, so calling it more
+// does nothing. The sync job above picks up anything left.
+app.post("/api/ledger/flush", async (_req, res, next) => {
+  try {
+    res.json(await flushLedger());
+  } catch (e) {
+    next(e);
   }
 });
 
