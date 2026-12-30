@@ -3,7 +3,7 @@
 // network first and fall back to the last good copy. API calls are never
 // cached, so balances and sales are always live.
 const VERSION = "veriga-v1";
-const SHELL = ["/sell", "/dashboard", "/me/receipts", "/brand/veriga-mark.png", "/brand/icon-192.png"];
+const SHELL = ["/sell", "/dashboard", "/me/receipts", "/brand/veriga-mark.webp", "/brand/icon-192.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).catch(() => undefined));
@@ -38,15 +38,16 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (req.mode === "navigate") {
-    event.respondWith(
-      fetch(req)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(VERSION).then((c) => c.put(req, copy));
-          return res;
-        })
-        .catch(() => caches.match(req).then((hit) => hit || caches.match("/sell")))
-    );
+    const fresh = fetch(req).then((res) => {
+      const copy = res.clone();
+      caches.open(VERSION).then((c) => c.put(req, copy));
+      return res;
+    });
+    // On a weak connection, the last good copy opens after 2.5 seconds instead
+    // of a blank screen. The fresh one is still saved for next time.
+    const slow = new Promise((resolve) => setTimeout(resolve, 2500)).then(() => caches.match(req)).then((hit) => hit || fresh);
+    event.waitUntil(fresh.catch(() => undefined));
+    event.respondWith(Promise.race([fresh, slow]).catch(() => caches.match(req).then((hit) => hit || caches.match("/sell"))));
   }
 });
 

@@ -18,7 +18,7 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     group: "Customers",
     q: "What if my customer has no smartphone, or doesn't want to scan?",
-    a: "Tap \"Save without scanning\". The sale goes into your own record and your customer does nothing. It is marked as recorded by you, it stays private to your shop, and it doesn't count toward your trust score, because nobody else confirmed it.",
+    a: "Tap \"Save without scanning\". It is a real sale: it goes into your sales record and counts in all your totals, and your customer does nothing. Only you can see it. The one thing it doesn't change is the trust score lenders look at, because that uses sales a customer confirmed.",
   },
   {
     group: "Getting started",
@@ -33,7 +33,7 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     group: "Getting started",
     q: "How do my sales people use my shop?",
-    a: "They join it from their own phones, so nobody opens a second shop. In Settings, open \"People who sell for you\" and let them scan the code, or send them the link. They type their name and you tap Approve. They can only record sales and see their own. You see what each person sold, and you can remove anyone from anywhere.",
+    a: "They join it from their own phones, so nobody opens a second shop. In Settings, open \"People who sell for you\" and let them scan the code, or send them the link. They type their name and you tap Approve. They can only record sales and see their own. You see what each person sold, and you can remove anyone from anywhere. The code never expires, so you can print it.",
   },
   {
     group: "Getting started",
@@ -43,7 +43,7 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     group: "Getting started",
     q: "How big can one sale be?",
-    a: "A customer can confirm a cash or transfer sale of up to $5,000 on their phone. For a bigger sale, tap \"Save without scanning\". It goes into your own record, up to $1,000,000.",
+    a: "Up to $100,000,000, with or without scanning. A scanned cash or transfer sale of up to $5,000 is also saved on QIE, where lenders can check it. A bigger one stays in your own sales record, with your customer's confirmation if they scanned.",
   },
   {
     group: "Credit",

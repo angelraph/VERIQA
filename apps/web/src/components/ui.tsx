@@ -98,6 +98,11 @@ export function TierBadge({ tier, method }: { tier: "settled" | "attested"; meth
   return <Badge tone="mint">Paid in {method === "qie" ? "QIE" : "QUSDC"}</Badge>;
 }
 
+/// A sale in the shop's own record.
+export function ShopBadge({ confirmed }: { confirmed?: boolean }) {
+  return confirmed ? <Badge tone="amber">Cash, customer-confirmed</Badge> : <Badge tone="violet">Saved by the shop</Badge>;
+}
+
 export function ScoreRing({ score, size = 132, label = "of 1000" }: { score: number; size?: number; label?: string }) {
   const r = (size - 14) / 2;
   const c = 2 * Math.PI * r;
@@ -202,7 +207,7 @@ export function friendlyError(msg: string): string {
     "signature, nonce or deadline invalid": "That request expired. Please try again.",
     InvalidMerchantSignature: "This QR wasn't signed by the shop. Ask the seller for a new one.",
     InvalidCustomerSignature: "Your confirmation couldn't be checked. Please scan the QR again.",
-    AmountTooLarge: "A customer can confirm up to $5,000. Save a bigger sale without scanning.",
+    AmountTooLarge: "That amount is too big. Please check it.",
   };
   for (const [k, v] of Object.entries(map)) if (msg.includes(k)) return v;
   return msg.split("\n")[0].slice(0, 220);

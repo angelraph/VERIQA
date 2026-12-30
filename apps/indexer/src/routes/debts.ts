@@ -1,3 +1,4 @@
+import { MAX_RECORD_UNITS } from "../growth/team";
 import { Router, type Response } from "express";
 import { db } from "../db";
 import { verifyAction } from "../growth/auth";
@@ -13,7 +14,7 @@ import { getRates } from "./fx";
 export const debtsRouter = Router();
 
 const bad = (res: Response, status: number, error: string) => res.status(status).json({ error });
-const MAX_UNITS = 1_000_000n * 1_000_000n;
+const MAX_UNITS = MAX_RECORD_UNITS;
 const ID = /^[0-9a-f]{32}$/;
 const DAY = 86_400_000;
 const PAGE = 1000;
@@ -42,7 +43,7 @@ debtsRouter.post("/", async (req, res) => {
   } catch {
     return bad(res, 400, "bad amount");
   }
-  if (units <= 0n || units > MAX_UNITS) return bad(res, 400, "amount must be between $0 and $1,000,000");
+  if (units <= 0n || units > MAX_UNITS) return bad(res, 400, "amount must be between $0 and $100,000,000");
   let dueAt: Date | null = null;
   if (p.dueAt) {
     dueAt = new Date(String(p.dueAt));

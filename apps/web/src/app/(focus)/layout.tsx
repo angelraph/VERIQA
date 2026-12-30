@@ -7,7 +7,7 @@ export default function FocusLayout({ children }: { children: React.ReactNode })
     <div className="flex min-h-screen flex-col bg-canvas">
       <header className="border-b border-ink-200/60 bg-white/70 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-xl items-center justify-between px-5">
-          <Link href="/" aria-label="Veriga home">
+          <Link prefetch={false} href="/" aria-label="Veriga home">
             <Logo size="sm" />
           </Link>
           <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-500">
@@ -21,15 +21,15 @@ export default function FocusLayout({ children }: { children: React.ReactNode })
       </header>
       <main className="mx-auto w-full max-w-xl flex-1 px-5 py-8">{children}</main>
       <footer className="pb-8 text-center text-xs text-ink-400">
-        <Link href="/terms" className="hover:text-ink-700">
+        <Link prefetch={false} href="/terms" className="hover:text-ink-700">
           Terms
         </Link>
         <span className="mx-2">·</span>
-        <Link href="/privacy" className="hover:text-ink-700">
+        <Link prefetch={false} href="/privacy" className="hover:text-ink-700">
           Privacy
         </Link>
         <span className="mx-2">·</span>
-        <Link href="/faq" className="hover:text-ink-700">
+        <Link prefetch={false} href="/faq" className="hover:text-ink-700">
           Help
         </Link>
       </footer>

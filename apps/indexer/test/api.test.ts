@@ -355,7 +355,7 @@ describe("growth endpoints", () => {
 
     it("refuses strangers, bad amounts and another shop's id", async () => {
       expect((await save(customerKey, "9b".repeat(16), "1000000")).status).toBe(403);
-      for (const amount of ["0", "-5", "1000000000001", "abc"]) expect((await save(shopKey, "9c".repeat(16), amount)).status).toBe(400);
+      for (const amount of ["0", "-5", "100000000000001", "abc"]) expect((await save(shopKey, "9c".repeat(16), amount)).status).toBe(400);
       expect((await save(shopKey, "short", "1000000")).status).toBe(400);
       expect((await cancel(customerKey, id)).status).toBe(404);
       expect((await list(shopKey))[0].cancelledAt).toBeNull();
@@ -465,7 +465,7 @@ describe("growth endpoints", () => {
 
     it("hands the owner's phone only sales that were written down first, for the same amount", async () => {
       const todo = async () => (await post("team/todo", shopKey, "todo.list", {})).body;
-      expect((await post("team/offer", bola, "team.offer", { forShop: shop, saleRef: ref, amount: "5000000001" })).body.error).toBe("AmountTooLarge");
+      expect((await post("team/offer", bola, "team.offer", { forShop: shop, saleRef: ref, amount: "100000000000001" })).body.error).toBe("AmountTooLarge");
       expect((await post("team/offer", bola, "team.offer", { forShop: shop, saleRef: ref, amount: "80000000" })).status).toBe(200);
       const other = `0x${"d8".repeat(32)}` as const;
       expect((await confirm(other, 80_000_000n)).status).toBe(200); // nobody on the team made this one
@@ -488,6 +488,49 @@ describe("growth endpoints", () => {
       } finally {
         await db.payment.delete({ where: { receiptId: "tm" } });
       }
+    });
+
+    it("keeps a sale too big for QIE in the shop's record, confirmed by the customer", async () => {
+      const list = async () => (await post("quick/list", shopKey, "quick.list", {})).body.sales as { id: string; amountUSD: number; customerConfirmed: boolean; seller: string | null }[];
+      const [byBola, byOwner, loose] = ["d1", "d2", "d3"].map((x) => `0x${x.repeat(32)}` as `0x${string}`);
+      expect((await confirm(loose, 40_000_000_000n)).body.error).toBe("AmountTooLarge"); // the shop never wrote it down
+      expect((await post("team/offer", bola, "team.offer", { forShop: shop, saleRef: byBola, amount: "40000000000" })).status).toBe(200);
+      expect((await confirm(byBola, 40_000_000_001n)).body.error).toBe("AmountTooLarge"); // nor for this amount
+      expect((await post("team/offer", stranger, "team.offer", { forShop: shop, saleRef: byOwner, amount: "9000000000" })).status).toBe(403);
+      expect((await post("team/offer", shopKey, "team.offer", { forShop: shop, saleRef: byOwner, amount: "9000000000" })).status).toBe(200);
+      expect((await confirm(byBola, 40_000_000_000n)).status).toBe(200);
+      expect((await confirm(byOwner, 9_000_000_000n)).status).toBe(200);
+      const rows = await list();
+      expect(rows.find((s) => s.id === byBola.slice(2))).toMatchObject({ amountUSD: 40_000, customerConfirmed: true, seller: "Bola" });
+      expect(rows.find((s) => s.id === byOwner.slice(2))).toMatchObject({ amountUSD: 9_000, customerConfirmed: true, seller: null });
+      // The owner's phone never tries to push these to QIE, which would refuse them.
+      const todo = (await post("team/todo", shopKey, "todo.list", {})).body.sales.map((s: { saleRef: string }) => s.saleRef);
+      expect(todo).not.toContain(byBola);
+      expect(todo).not.toContain(byOwner);
+    });
+
+    it("gives a busy shop every sale, in pages, and the newest ones quickly", async () => {
+      const at = Date.now() - 86_400_000;
+      await db.quickSale.createMany({ data: Array.from({ length: 2300 }, (_, i) => ({ id: i.toString(16).padStart(32, "0"), merchantWallet: shop, memberWallet: bolaWallet, amount: "1000000", createdAt: new Date(at - i * 1000) })) });
+      const ask = async (p: object) => (await post("quick/list", shopKey, "quick.list", p)).body;
+      const seen = new Set<string>();
+      let page = 0, more = true;
+      while (more && page < 10) {
+        const r = await ask({ page: page++ });
+        for (const s of r.sales) seen.add(s.id);
+        more = r.more;
+      }
+      expect(page).toBe(3);
+      expect([...seen].filter((id) => id.startsWith("0000"))).toHaveLength(2300);
+      const recent = await ask({ limit: 200 });
+      expect(recent.sales.length).toBeGreaterThan(190);
+      expect(recent.more).toBe(true);
+      // Twenty people saving at the same moment: nothing lost, nothing doubled.
+      const many = Array.from({ length: 40 }, (_, i) => `ee${i.toString(16).padStart(30, "0")}`);
+      const saved = await Promise.all([...many, ...many].map((id) => sell(bola, id)));
+      expect(saved.every((r) => r.status === 200)).toBe(true);
+      expect(await db.quickSale.count({ where: { id: { startsWith: "ee0" } } })).toBe(40);
+      await db.quickSale.deleteMany({ where: { OR: [{ id: { startsWith: "0000" } }, { id: { startsWith: "ee0" } }] } });
     });
 
     it("stops the moment the owner removes them, and asking again needs a new approval", async () => {
@@ -667,9 +710,9 @@ describe("growth endpoints", () => {
     });
 
     it("takes big amounts both ways, and refuses nonsense", async () => {
-      const big = { amount: "1000000000000", local: undefined };
+      const big = { amount: "100000000000000", local: undefined };
       expect((await make("71".repeat(16), big)).status).toBe(200);
-      expect((await make("72".repeat(16), { ...big, amount: "1000000000001" })).status).toBe(400);
+      expect((await make("72".repeat(16), { ...big, amount: "100000000000001" })).status).toBe(400);
       expect((await make("73".repeat(16), { ...big, direction: "customer" })).status).toBe(200);
       expect((await make("74".repeat(16), { direction: "bank" })).status).toBe(400);
       expect((await make("75".repeat(16), { paidNow: 101 })).status).toBe(400);

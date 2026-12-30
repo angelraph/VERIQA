@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { motion } from "framer-motion";
 import { decodeOffer, confirmSale, offerSignedByMerchant, needsShopApproval, type SaleOffer } from "@/lib/relay";
 import { getOrCreateDeviceAccount, getDeviceAccount, getOrCreateTestCustomerAccount } from "@/lib/deviceKey";
 import { fetchMerchant, decodeProfile, fetchVisits, fetchReward, fetchFriendOffer } from "@/lib/api";
@@ -18,6 +17,10 @@ import { WhatsAppIcon } from "@/components/WhatsAppIcon";
 /// The customer's side of a cash sale. The offer arrives in the URL fragment,
 /// which is never sent to a server. The phone key co-signs and the relayer
 /// records the sale on QIE. No app, no wallet, no fee.
+/// QIE's contract takes a cash sale up to $5,000. A bigger one is confirmed the
+/// same way and kept in the shop's own record.
+const ON_QIE_UNITS = 5_000_000_000n;
+
 export default function ConfirmSalePage() {
   const { t, lang } = useLang();
   const [offer, setOffer] = useState<SaleOffer | null | undefined>(undefined);
@@ -33,8 +36,15 @@ export default function ConfirmSalePage() {
     setOffer(o);
     // If this customer later opens their own shop, the credit goes to this one.
     rememberReferrer(o?.merchant);
+    // A second link opened in the same tab only changes the part after "#",
+    // so start fresh instead of showing the first one.
+    const another = () => window.location.reload();
+    window.addEventListener("hashchange", another);
     const t = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 1000);
-    return () => clearInterval(t);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("hashchange", another);
+    };
   }, []);
 
   // Check the QR the moment it opens, so a bad one is explained up front
@@ -47,7 +57,7 @@ export default function ConfirmSalePage() {
   const visits = useQuery({
     queryKey: ["visits", offer?.merchant, customer, txHash],
     queryFn: () => fetchVisits(offer!.merchant, customer!),
-    enabled: Boolean(offer && customer && state === "done"),
+    enabled: Boolean(offer && customer && state === "done" && offer.amount <= ON_QIE_UNITS),
     refetchInterval: (q) => ((q.state.data?.visits ?? 0) > 0 || q.state.dataUpdateCount > 40 ? false : 3000),
   });
 
@@ -74,6 +84,7 @@ export default function ConfirmSalePage() {
   }
 
   const usd = Number(offer.amount) / 1e6;
+  const big = offer.amount > ON_QIE_UNITS;
   const secondsLeft = Number(offer.deadline) - now;
   const expired = secondsLeft <= 0;
   const profile = decodeProfile(merchant.data?.profileURI);
@@ -129,13 +140,13 @@ export default function ConfirmSalePage() {
     return (
       <div className="space-y-4">
         <Card className="text-center">
-          <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 260, damping: 15 }} className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-mint-50 text-3xl text-mint-600 ring-8 ring-mint-50/60">
+          <div className="pop mx-auto grid h-16 w-16 place-items-center rounded-full bg-mint-50 text-3xl text-mint-600 ring-8 ring-mint-50/60">
             ✓
-          </motion.div>
+          </div>
           <h1 className="mt-4 text-2xl font-bold">{t("c.thanks")}</h1>
-          <p className="mt-2 text-ink-500">{t("c.helped")}</p>
+          <p className="mt-2 text-ink-500">{big ? t("c.bigDone", { shop }) : t("c.helped")}</p>
           {nth && <div className="mt-3 text-sm font-semibold text-violet-700">{t("c.visit").replace("{n}", nth).replace("{shop}", shop)}</div>}
-          {pendingShop && <div className="mt-3 rounded-xl bg-violet-50 p-3 text-sm text-violet-900">{t("c.shopSaves")}</div>}
+          {pendingShop && !big && <div className="mt-3 rounded-xl bg-violet-50 p-3 text-sm text-violet-900">{t("c.shopSaves")}</div>}
           {txHash && (
             <div className="mt-3 text-sm">
               <TxLink hash={txHash} label={t("sell.recorded")} />
@@ -144,9 +155,9 @@ export default function ConfirmSalePage() {
         </Card>
 
         {v?.unlocked && v.reward ? (
-          <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="rounded-3xl bg-gradient-to-br from-amber-300 to-orange-400 p-5 text-center text-lg font-bold text-ink-900 shadow-lg">
+          <div className="pop rounded-3xl bg-gradient-to-br from-amber-300 to-orange-400 p-5 text-center text-lg font-bold text-ink-900 shadow-lg">
             {t("c.rewardUnlocked").replace("{reward}", v.reward.text)}
-          </motion.div>
+          </div>
         ) : (
           r &&
           v?.toNext && (
@@ -156,9 +167,11 @@ export default function ConfirmSalePage() {
           )
         )}
 
-        <Link href="/me/receipts" className="block rounded-full bg-ink-900 py-3.5 text-center font-semibold text-white">
-          {t("c.seeReceipts")}
-        </Link>
+        {!big && (
+          <Link href="/me/receipts" className="block rounded-full bg-ink-900 py-3.5 text-center font-semibold text-white">
+            {t("c.seeReceipts")}
+          </Link>
+        )}
         {friend.data?.text && customer && !samePhone ? (
           <Card className="text-center">
             <div className="font-bold">🎁 {t("f.invite").replace("{reward}", friend.data.text)}</div>
@@ -211,7 +224,7 @@ export default function ConfirmSalePage() {
           {merchant.data?.passVerified && <Badge tone="mint">QIE Pass verified</Badge>}
           {merchant.data && <Badge tone="violet">{t("poster.score")} {merchant.data.trustScore}</Badge>}
         </div>
-        <div className="mt-6 font-display text-6xl font-extrabold tabular-nums tracking-tight">{offer.local ? formatLocal(offer.local.amount, offer.local.currency) : formatUSD(usd)}</div>
+        <div className={`mt-6 break-words font-display font-extrabold tabular-nums tracking-tight ${big ? "text-4xl" : "text-6xl"}`}>{offer.local ? formatLocal(offer.local.amount, offer.local.currency) : formatUSD(usd)}</div>
         {offer.local && <div className="mt-1 text-sm text-ink-400">{t("sell.about", { usd: formatUSD(usd) })}</div>}
         <div className="mt-7 grid gap-2">
           {samePhone ? (
@@ -247,7 +260,7 @@ export default function ConfirmSalePage() {
         <ErrorText error={error} />
       </Card>
       <p className="px-4 text-center text-xs leading-5 text-ink-400">
-        {t("c.privacy")}
+        {big ? t("c.bigNote") : t("c.privacy")}
       </p>
     </div>
   );

@@ -1,23 +1,34 @@
 "use client";
 
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useActor } from "@/lib/team";
 import { useLang } from "@/lib/i18n";
 import { useMerchant } from "@/lib/useMerchant";
-import { fetchMerchantSales } from "@/lib/api";
+import { fetchMerchantSales, type SaleRecord } from "@/lib/api";
 import { useDefaultCurrency } from "@/lib/money";
 import { ConnectWalletButton } from "@/components/ConnectWalletButton";
 
 /// Everything the merchant pages need about the current shop.
 export function useShop() {
   const { id, member, shop } = useActor();
+  const client = useQueryClient();
   const m = useMerchant(shop);
   useDefaultCurrency(m.registered ? m.profile.currency : undefined);
   const sales = useQuery({
     queryKey: ["sales", id.address],
-    queryFn: () => fetchMerchantSales(id.address!, 500),
+    // Confirmed sales never change, so once they are here only new ones are asked for.
+    queryFn: async () => {
+      const before = client.getQueryData<SaleRecord[]>(["sales", id.address]);
+      if (before && before.length > 100) {
+        const recent = await fetchMerchantSales(id.address!, 100);
+        const seen = new Set(recent.map((s) => s.receiptId));
+        const older = before.filter((s) => !seen.has(s.receiptId));
+        if (older.length < before.length) return [...recent, ...older];
+      }
+      return fetchMerchantSales(id.address!, 5000);
+    },
     enabled: Boolean(id.address && m.registered && !member),
     refetchInterval: 30_000,
   });

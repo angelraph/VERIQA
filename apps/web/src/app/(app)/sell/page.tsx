@@ -8,7 +8,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useReadContract } from "wagmi";
 import { paymentReceiptsAbi } from "@veriga/shared";
 import { ADDR } from "@/lib/config";
-import { AnimatePresence, motion } from "framer-motion";
 import { useShop, ShopGate } from "@/components/app/useShop";
 import { signSaleOffer, encodeOffer, unsignedOffer, needsShopApproval, fetchPendingConfirmation, OfferSignatureError, type SaleOffer } from "@/lib/relay";
 import { fetchMerchantSales } from "@/lib/api";
@@ -24,9 +23,10 @@ import { removeQuickSale, saveQuickSale } from "@/lib/quickSales";
 const cashier = () => (isStaffDevice() ? getStaffName() ?? undefined : undefined);
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"];
-/// The contract refuses a customer-confirmed cash sale above this.
+/// QIE's contract refuses a customer-confirmed cash sale above this. A bigger
+/// one is still confirmed by the customer, and kept in the shop's own record.
 const CASH_CAP_UNITS = 5_000_000_000n;
-const SAVE_CAP_UNITS = 1_000_000_000_000n;
+const SAVE_CAP_UNITS = 100_000_000_000_000n;
 /// A sales person's QR sale goes on QIE from the owner's phone, so the owner
 /// needs time to open Veriga.
 const TEAM_OFFER_SECONDS = 30 * 86_400;
@@ -123,7 +123,7 @@ function Sell() {
     reset();
     if (k === "⌫") return setEntry((e) => e.slice(0, -1));
     if (k === "." && entry.includes(".")) return;
-    if (entry.replace(".", "").length >= 9) return;
+    if (entry.replace(".", "").length >= 12) return;
     setEntry((e) => (e === "0" && k !== "." ? k : e + k));
   }
 
@@ -135,7 +135,7 @@ function Sell() {
       // Some wallet apps sign in a way QIE rejects. Once we know, skip straight
       // to a QR the shop approves after the customer confirms.
       const walletSigBroken = id.mode === "wallet" && localStorage.getItem(BROKEN_KEY) === id.address;
-      if (member) {
+      if (member || units > CASH_CAP_UNITS) {
         // Written down first, so the owner's phone accepts it once the customer confirms.
         const local = money.currency !== "USD" ? { currency: money.currency, amount: localAmount } : undefined;
         o = unsignedOffer(shop!, units, TEAM_OFFER_SECONDS);
@@ -170,10 +170,19 @@ function Sell() {
     if (saving) return;
     setError(null);
     setSaving(true);
+    const sale = { id: offer ? offer.saleRef.slice(2).toLowerCase() : randomId(), amount: units.toString(), local: { currency: money.currency, amount: localAmount }, seller: member?.name ?? cashier(), forShop: member?.shop };
+    let shown = false;
     try {
-      const sale = { id: offer ? offer.saleRef.slice(2).toLowerCase() : randomId(), amount: units.toString(), local: { currency: money.currency, amount: localAmount }, seller: member?.name ?? cashier(), forShop: member?.shop };
-      setQuick({ id: sale.id, label: amountLabel, state: await saveQuickSale(id, sale) });
+      // The sale is safe on this phone at once, so the seller moves on while it is sent.
+      const state = await saveQuickSale(id, sale, () => {
+        shown = true;
+        setQuick({ id: sale.id, label: amountLabel, state: "sent" });
+        setSaving(false);
+      });
+      if (!shown) setQuick({ id: sale.id, label: amountLabel, state });
+      else setQuick((q) => (q?.id === sale.id && q.state !== "removed" ? { ...q, state } : q));
     } catch (e) {
+      setQuick((q) => (q?.id === sale.id ? null : q));
       setError(e);
     } finally {
       setSaving(false);
@@ -200,9 +209,12 @@ function Sell() {
     enabled: Boolean(offer && needsShopApproval(offer) && onChain.data !== true && !indexed),
     refetchInterval: (q) => (q.state.data ? false : 2_000),
   });
+  /// These are saved in the shop's record the moment the customer confirms.
+  const big = Boolean(offer && offer.amount > CASH_CAP_UNITS);
+  const inRecord = Boolean(member) || big;
   const confirmed =
     indexed ??
-    (offer && (onChain.data === true || approvedTx || (member && pending.data))
+    (offer && (onChain.data === true || approvedTx || (inRecord && pending.data))
       ? { amountUSD: Number(offer.amount) / 1e6, txHash: approvedTx ?? ("" as string) }
       : undefined);
   async function approveSale() {
@@ -225,7 +237,7 @@ function Sell() {
   }
   // Open the wallet as soon as the customer confirms, so the seller only taps once.
   useEffect(() => {
-    if (!member && pending.data && !approving && !approvedTx && !error) void approveSale();
+    if (!inRecord && pending.data && !approving && !approvedTx && !error) void approveSale();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending.data]);
 
@@ -272,17 +284,17 @@ function Sell() {
         </div>
       </div>
 
-      <AnimatePresence mode="wait">
+      <>
         {confirmed ? (
-          <motion.div key="done" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}>
+          <div key="done" className="rise">
             <Card className="text-center">
-              <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 260, damping: 16 }} className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-mint-50 text-3xl text-mint-600 ring-8 ring-mint-50/60">
+              <div className="pop mx-auto grid h-16 w-16 place-items-center rounded-full bg-mint-50 text-3xl text-mint-600 ring-8 ring-mint-50/60">
                 ✓
-              </motion.div>
+              </div>
               <div className="mt-4 text-xl font-bold">{t("sell.confirmed")}</div>
               <div className="mt-1 text-ink-500">{money.fmt(confirmed.amountUSD)}</div>
               <div className="mt-3 text-sm">
-                {confirmed.txHash ? <TxLink hash={confirmed.txHash} label={t("sell.recorded")} /> : <span className="text-ink-500">{member && onChain.data !== true ? t("tm.ownerSaves") : t("sell.recorded")}</span>}
+                {confirmed.txHash ? <TxLink hash={confirmed.txHash} label={t("sell.recorded")} /> : <span className="text-ink-500">{big ? t("sell.inRecord") : member && onChain.data !== true ? t("tm.ownerSaves") : t("sell.recorded")}</span>}
               </div>
               {indexed && !member && <NameCustomer payer={indexed.payer} />}
               <Button
@@ -295,9 +307,9 @@ function Sell() {
                 {t("sell.next")}
               </Button>
             </Card>
-          </motion.div>
+          </div>
         ) : quick ? (
-          <motion.div key="quick" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}>
+          <div key="quick" className="rise">
             <Card className="text-center">
               <div className={`mx-auto grid h-16 w-16 place-items-center rounded-full text-3xl ${quick.state === "removed" ? "bg-ink-100 text-ink-500" : "bg-violet-50 text-violet-700"}`}>{quick.state === "removed" ? "×" : "✓"}</div>
               <div className="mt-4 text-xl font-bold">{quick.state === "removed" ? t("sell.removed") : t("sell.quickSaved")}</div>
@@ -320,9 +332,9 @@ function Sell() {
               )}
               <ErrorText error={error} />
             </Card>
-          </motion.div>
+          </div>
         ) : offer || (mode === "crypto" && showCryptoQr) ? (
-          <motion.div key="qr" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+          <div key="qr" className="rise">
             <Card className="text-center">
               <div className="text-sm text-ink-500">{mode === "cash" ? t("sell.askConfirm") : t("sell.askPay")}</div>
               <div className="mt-1 font-display text-4xl font-bold">{amountLabel}</div>
@@ -330,7 +342,7 @@ function Sell() {
               <div className="relative mx-auto mt-5 w-fit rounded-3xl bg-white p-4 shadow-lift ring-1 ring-ink-200/70">
                 <QRCodeSVG value={shareUrl} size={232} level="M" fgColor="#0b0b1f" />
               </div>
-              {mode === "cash" && offer && !member && needsShopApproval(offer) && pending.data ? (
+              {mode === "cash" && offer && !inRecord && needsShopApproval(offer) && pending.data ? (
                 <div className="mt-5 rounded-2xl bg-violet-50 p-4 text-sm text-violet-900">
                   <div className="font-semibold">The customer confirmed. Approve it in your wallet to save it on QIE.</div>
                   <Button className="mt-3 w-full" loading={approving} onClick={approveSale}>
@@ -363,9 +375,9 @@ function Sell() {
                   : t("sell.cryptoNote")}
               </p>
             </Card>
-          </motion.div>
+          </div>
         ) : checking ? (
-          <motion.div key="check" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+          <div key="check" className="rise">
             <Card className="text-center">
               <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-amber-50 text-3xl" aria-hidden>
                 🏦
@@ -386,9 +398,9 @@ function Sell() {
                 {t("sell.checkNo")}
               </Button>
             </Card>
-          </motion.div>
+          </div>
         ) : (
-          <motion.div key="pad" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+          <div key="pad" className="rise">
             <Card>
               <div className="flex items-center justify-between">
                 <span className="text-sm text-ink-500">{t("sell.amount")}</span>
@@ -400,7 +412,7 @@ function Sell() {
                   ))}
                 </select>
               </div>
-              <div className={`mt-3 whitespace-nowrap text-right font-display font-bold tabular-nums tracking-tight ${entry.length > 7 ? "text-4xl leading-[3.75rem]" : "text-6xl"}`}>
+              <div className={`mt-3 whitespace-nowrap text-right font-display font-bold tabular-nums tracking-tight ${entry.length > 10 ? "text-2xl leading-[3.75rem]" : entry.length > 7 ? "text-4xl leading-[3.75rem]" : "text-6xl"}`}>
                 <span className="mr-1 text-3xl text-ink-300">{symbolFor(money.currency)}</span>
                 {groupTyped(entry || "0", money.currency)}
               </div>
@@ -442,7 +454,7 @@ function Sell() {
               )}
               {mode === "cash" ? (
                 <div className="mt-4 grid gap-2">
-                  <Button className="w-full py-4 text-base" disabled={units === 0n || units > CASH_CAP_UNITS || saving} loading={busy} onClick={() => afterCheck(createCashQr)}>
+                  <Button className="w-full py-4 text-base" disabled={units === 0n || units > SAVE_CAP_UNITS || saving} loading={busy} onClick={() => afterCheck(createCashQr)}>
                     {t("sell.showQr")}
                   </Button>
                   <Button variant="secondary" className="w-full py-4 text-base" disabled={units === 0n || units > SAVE_CAP_UNITS || busy} loading={saving} onClick={() => afterCheck(saveWithoutScan)}>
@@ -454,12 +466,12 @@ function Sell() {
                   {units > 0n ? t("sell.showPayQr") : t("sell.showPayQrOpen")}
                 </Button>
               )}
-              {units > CASH_CAP_UNITS && mode === "cash" && <p className="mt-2 text-sm text-amber-700">{units > SAVE_CAP_UNITS ? t("sell.tooBig") : t("sell.big")}</p>}
+              {units > SAVE_CAP_UNITS && mode === "cash" && <p className="mt-2 text-sm text-amber-700">{t("sell.tooBig")}</p>}
               <ErrorText error={error} />
             </Card>
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
+      </>
       {!member && !offer && !quick && !checking && <TeamQuestion />}
     </div>
   );

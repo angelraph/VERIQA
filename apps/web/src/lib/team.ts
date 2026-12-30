@@ -157,7 +157,7 @@ export function useSaveTeamSales(id: Owner, enabled: boolean) {
         }
       }
       busy.current = false;
-      if (saved) for (const k of ["quick", "sales", "today", "merchant"]) void client.invalidateQueries({ queryKey: [k] });
+      if (saved) for (const k of ["team-todo", "quick", "sales", "today", "merchant"]) void client.invalidateQueries({ queryKey: [k] });
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [todo.data]);

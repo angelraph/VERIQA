@@ -26,6 +26,11 @@ export default function ConfirmDebtPage() {
   useEffect(() => {
     const h = window.location.hash.slice(1);
     setDebtId(/^[0-9a-f]{32}$/.test(h) ? h : null);
+    // A second link opened in the same tab only changes the part after "#",
+    // so start fresh instead of showing the first one.
+    const another = () => window.location.reload();
+    window.addEventListener("hashchange", another);
+    return () => window.removeEventListener("hashchange", another);
   }, []);
 
   const q = useQuery({ queryKey: ["debt", debtId], queryFn: () => fetchDebt(debtId!), enabled: Boolean(debtId) });

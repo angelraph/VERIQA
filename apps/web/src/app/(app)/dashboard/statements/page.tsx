@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useShop, ShopGate } from "@/components/app/useShop";
 import { statementUrl } from "@/lib/api";
 import { useMoney } from "@/lib/money";
+import { useQuickSales } from "@/lib/quickSales";
 import { Card } from "@/components/ui";
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -19,6 +20,7 @@ export default function StatementsPage() {
 function Statements() {
   const { id, sales } = useShop();
   const money = useMoney();
+  const quick = useQuickSales(id);
   const [from, setFrom] = useState(iso(new Date(Date.now() - 30 * 86_400_000)));
   const [to, setTo] = useState(iso(new Date()));
 
@@ -29,6 +31,8 @@ function Statements() {
   const settledSum = settled.reduce((a, s) => a + money.of(s), 0);
   const cashSum = inRange.reduce((a, s) => a + money.of(s), 0) - settledSum;
   const repaid = inRange.reduce((a, s) => a + money.of({ amountUSD: s.repaidToPoolUSD }), 0);
+
+  const own = quick.all.filter((s) => !s.cancelledAt && s.timestamp >= fromIso && s.timestamp <= toIso);
 
   const months = Array.from({ length: 6 }, (_, i) => {
     const d = new Date();
@@ -44,7 +48,7 @@ function Statements() {
     <div className="space-y-5">
       <div>
         <h1 className="text-2xl font-bold sm:text-3xl">Statements</h1>
-        <p className="mt-1 text-ink-500">Bank-style statements for lenders, accountants and tax. Every line links to its QIE transaction. Downloaded files are in dollars.</p>
+        <p className="mt-1 text-ink-500">Bank-style files for lenders and accountants, in dollars. They hold the sales your customers confirmed, each linked to QIE. For every sale, scanned or not, use Download on the Sales page.</p>
       </div>
 
       <Card>
@@ -71,6 +75,11 @@ function Statements() {
           <Sum k="Cash, info only" v={money.label(cashSum)} />
           <Sum k="Closing balance" v={money.label(settledSum - repaid)} />
         </div>
+        {own.length > 0 && (
+          <p className="mt-4 text-sm text-ink-600">
+            You also saved <b>{money.label(own.reduce((a, s) => a + money.of(s), 0))}</b> from {own.length} {own.length === 1 ? "sale" : "sales"} without scanning. They count in your shop&apos;s totals, but not in these files.
+          </p>
+        )}
         <p className="mt-4 text-xs text-ink-500">
           In the camt.053 file, settled sales are booked credits, automatic advance repayments are booked debits, and confirmed cash sales are
           information-only entries, so they never inflate your balance.

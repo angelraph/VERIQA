@@ -3,20 +3,17 @@ import { Router, type Response } from "express";
 import { db } from "../db";
 import { verifyAction } from "../growth/auth";
 import { checkDebtAmount } from "../growth/saleLocal";
-import { memberOf } from "../growth/team";
+import { MAX_RECORD_UNITS, memberOf } from "../growth/team";
 import { baseUnitsToUSD } from "../trust/deriveInputs";
 import { getRates } from "./fx";
 
 /// Sales the shop saves by itself, for a customer with no smartphone or no
-/// time to scan. They are the shop's own notes: private, not on QIE, and never
-/// part of the trust score, statements or public numbers, because no customer
-/// confirmed them.
+/// time to scan. They are real sales in the shop's own record and count in all
+/// of its totals. They stay private and off QIE, so the trust score, lender
+/// statements and public numbers use only what a customer confirmed.
 export const quickRouter = Router();
 
 const bad = (res: Response, status: number, error: string) => res.status(status).json({ error });
-/// Only the shop's own notes, so the contract's $5,000 limit doesn't apply. This
-/// one is there to catch a slip of the finger.
-const MAX_UNITS = 1_000_000n * 1_000_000n;
 /// A sale saved from its QR screen uses the QR's own 64-letter reference, so if
 /// the customer still scans it, it is counted once, as confirmed.
 const ID = /^([0-9a-f]{32}|[0-9a-f]{64})$/;
@@ -58,7 +55,7 @@ quickRouter.post("/", async (req, res) => {
   } catch {
     return bad(res, 400, "bad amount");
   }
-  if (units <= 0n || units > MAX_UNITS) return bad(res, 400, "amount must be between $0 and $1,000,000");
+  if (units <= 0n || units > MAX_RECORD_UNITS) return bad(res, 400, "amount must be between $0 and $100,000,000");
   const local = p.local ? checkDebtAmount(p.local, units, (await getRates())?.rates ?? {}) : null;
   // The same sale sent twice, on a slow network, is saved once.
   const sale = await db.quickSale.upsert({
@@ -74,19 +71,21 @@ quickRouter.post("/", async (req, res) => {
 quickRouter.post("/list", async (req, res) => {
   const v = await verifyAction(req.body, "quick.list");
   if (!v.ok) return bad(res, 401, v.reason);
-  const p = v.payload as { page?: unknown } | null;
+  const p = v.payload as { page?: unknown; limit?: unknown } | null;
+  // A busy shop's phone asks for the newest few hundred often, and for all of it rarely.
+  const take = Number.isInteger(p?.limit) ? Math.min(PAGE, Math.max(1, Number(p?.limit))) : PAGE;
   const page = Number.isInteger(p?.page) && Number(p?.page) > 0 ? Math.min(Number(p?.page), 1000) : 0;
-  const sales = await db.quickSale.findMany({ where: { merchantWallet: v.signer }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], skip: page * PAGE, take: PAGE });
+  const sales = await db.quickSale.findMany({ where: { merchantWallet: v.signer }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], skip: page * take, take });
   const fromQr = sales.filter((s) => s.id.length === 64).map((s) => `0x${s.id}`);
   const [confirmed, named] = await Promise.all([
     fromQr.length ? db.payment.findMany({ where: { merchantWallet: v.signer, invoiceRef: { in: fromQr } }, select: { invoiceRef: true } }) : [],
-    db.saleSeller.findMany({ where: { merchantWallet: v.signer }, orderBy: { createdAt: "desc" }, take: 1000, select: { saleRef: true, seller: true } }),
+    db.saleSeller.findMany({ where: { merchantWallet: v.signer }, orderBy: { createdAt: "desc" }, skip: page * take, take, select: { saleRef: true, seller: true } }),
   ]);
   const done = new Set(confirmed.map((c) => c.invoiceRef));
   res.json({
     sales: sales.filter((s) => !done.has(`0x${s.id}`)).map(view),
     sellers: Object.fromEntries(named.map((n) => [n.saleRef, n.seller])),
-    more: sales.length === PAGE,
+    more: sales.length === take || named.length === take,
   });
 });
 

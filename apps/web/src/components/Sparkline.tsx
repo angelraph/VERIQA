@@ -74,8 +74,9 @@ export function AreaChart({
         <line x1={x(h)} x2={x(h)} y1="0" y2={height} stroke="#c4b5fd" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />
       </svg>
       <div
-        className="pointer-events-none absolute top-0 -translate-x-1/2 rounded-lg bg-ink-900 px-2.5 py-1.5 text-xs text-white shadow-lift"
-        style={{ left: `${(h / (points.length - 1)) * 100}%` }}
+        className="pointer-events-none absolute top-0 whitespace-nowrap rounded-lg bg-ink-900 px-2.5 py-1.5 text-xs text-white shadow-lift"
+        // Slides from its left edge to its right edge, so it never leaves the chart.
+          style={{ left: `${(h / (points.length - 1)) * 100}%`, transform: `translateX(-${(h / (points.length - 1)) * 100}%)` }}
       >
         <div className="text-white/60">{points[h].label}</div>
         <div className="font-semibold">{format(points[h].value)}</div>

@@ -158,7 +158,7 @@ merchantsRouter.get("/:id/payments", async (req, res) => {
     res.status(404).json({ error: "merchant not found" });
     return;
   }
-  const take = Math.min(Number(req.query.limit ?? 100) || 100, 500);
+  const take = Math.min(Number(req.query.limit ?? 100) || 100, 5000);
   const payments = await db.payment.findMany({ where: { merchantWallet: wallet }, orderBy: { timestamp: "desc" }, take });
   const localOf = await loadLocalAmounts(payments);
   res.json({

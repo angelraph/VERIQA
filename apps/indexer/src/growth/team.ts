@@ -1,6 +1,11 @@
 import { getAddress, isAddress } from "viem";
 import { db } from "../db";
 
+/// QIE's contract refuses a customer-confirmed cash sale above this.
+export const MAX_ONCHAIN_UNITS = 5_000n * 1_000_000n;
+/// The shop's own record goes far higher. This is there to catch a slip of the finger.
+export const MAX_RECORD_UNITS = 100_000_000n * 1_000_000n;
+
 export const memberId = (shop: string, member: string) => `${shop}:${member}`.toLowerCase();
 
 /// The team row, only when the owner approved this person and hasn't removed them.
@@ -8,6 +13,11 @@ export async function memberOf(shop: unknown, member: string) {
   if (typeof shop !== "string" || !isAddress(shop)) return null;
   const m = await db.teamMember.findUnique({ where: { id: memberId(getAddress(shop), member) } });
   return m?.approvedAt && !m.removedAt ? m : null;
+}
+
+export async function isWrittenDown(merchant: string, saleRef: string, amount: bigint): Promise<boolean> {
+  const offer = await db.saleSeller.findUnique({ where: { id: `${merchant}:${saleRef}`.toLowerCase() } });
+  return Boolean(offer?.memberWallet && offer.amount === amount.toString());
 }
 
 /// A customer confirmed a sales person's QR. It is written into the shop's own
@@ -29,9 +39,9 @@ export async function noteTeamConfirmation(merchant: string, saleRef: string, am
       amount: offer.amount,
       localCurrency: offer.localCurrency,
       localAmount: offer.localAmount,
-      seller: offer.seller,
+      seller: offer.seller || null,
       confirmedAt,
     },
   });
-  return offer.seller;
+  return offer.seller || null;
 }

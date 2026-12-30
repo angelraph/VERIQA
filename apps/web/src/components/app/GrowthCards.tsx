@@ -238,7 +238,7 @@ export function BackupNudge({ sales, isDevice }: { sales: number; isDevice: bool
 const QUIET_AFTER_DAYS = 5;
 const QUIET_MIN_SALES = 3;
 
-export function QuietShopNudge({ sales, name }: { sales: SaleRecord[]; name: string }) {
+export function QuietShopNudge({ sales, name }: { sales: Pick<SaleRecord, "timestamp">[]; name: string }) {
   const last = sales.reduce<number | null>((acc, s) => {
     const t = new Date(s.timestamp).getTime();
     return acc === null || t > acc ? t : acc;

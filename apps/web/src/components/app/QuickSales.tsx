@@ -41,7 +41,7 @@ export function QuickSalesCard({ id, quick, since }: { id: ReturnType<typeof use
       s.local?.amount ?? s.amountUSD,
       Number(s.amountUSD.toFixed(2)),
       s.seller ?? "",
-      s.cancelledAt ? "Removed" : s.customerConfirmed ? "Customer confirmed" : "Recorded by the shop",
+      s.cancelledAt ? "Removed" : s.customerConfirmed ? "Customer confirmed" : "Saved by the shop",
     ]);
     saveFile("veriga-recorded-by-shop.csv", csvFile([["Date", "Currency", "Amount", "In US dollars", "Sold by", "Status"], ...lines]));
   }
@@ -52,7 +52,7 @@ export function QuickSalesCard({ id, quick, since }: { id: ReturnType<typeof use
         <div>
           <h2 className="font-semibold">Saved without scanning</h2>
           <p className="mt-1 max-w-xl text-sm text-ink-500">
-            Only your shop can see these. They don&apos;t count toward your trust score.
+            Real sales, counted in all your totals. Only your shop can see them.
           </p>
         </div>
         {rows.length > 0 && (
@@ -81,7 +81,7 @@ export function QuickSalesCard({ id, quick, since }: { id: ReturnType<typeof use
                     {new Date(s.timestamp).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
                     {s.seller && ` · ${s.seller}`}
                     {s.waiting && " · waiting for network"}
-                    {s.customerConfirmed && <span className="text-mint-600"> · customer confirmed, saving on QIE</span>}
+                    {s.customerConfirmed && <span className="text-mint-600"> · customer confirmed{s.amountUSD <= 5000 && ", saving on QIE"}</span>}
                   </div>
                 </div>
                 {s.cancelledAt ? (
@@ -132,7 +132,7 @@ export function SellersCard({ sales, quick, since }: { sales: SaleRecord[]; quic
                 <div className="truncate font-medium">{name || "Owner, or no name saved"}</div>
                 <div className="text-xs text-ink-500">
                   {r.count} {r.count === 1 ? "sale" : "sales"}
-                  {r.unconfirmed > 0 && `, ${r.unconfirmed} not confirmed by the customer`}
+                  {r.unconfirmed > 0 && `, ${r.unconfirmed} without scanning`}
                 </div>
               </div>
               <div className="font-semibold tabular-nums">{money.label(r.total)}</div>

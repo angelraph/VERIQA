@@ -143,6 +143,7 @@ export function TeamCard({ id, shopName }: { id: Owner; shopName: string }) {
             <li>{t("tm.step2")}</li>
             <li>{t("tm.step3")}</li>
           </ol>
+          <p className="font-medium text-ink-800">{t("tm.forever")}</p>
           <WhatsAppButton onClick={() => shareText(t("tm.invite", { shop: shopName }), link)}>{t("tm.send")}</WhatsAppButton>
         </div>
       </div>

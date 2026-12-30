@@ -60,24 +60,34 @@ const send = (signer: Shop, { shop: _shop, ...sale }: Queued) => postAction<{ sa
 /// The server looked at it and said no, so sending it again can't help.
 const refused = (e: unknown) => [400, 403, 409].includes((e as { status?: number })?.status ?? 0);
 
+/// Sales on their way to the server, so an undo never overtakes its own sale.
+const inFlight = new Map<string, Promise<unknown>>();
+
 /// Saves a sale. "waiting" means it is safe on this phone and will be sent later.
-export async function saveQuickSale(signer: Shop, sale: Omit<Queued, "shop" | "at">): Promise<"sent" | "waiting"> {
+/// `onSafe` runs as soon as it is safe on this phone, before the server answers.
+export async function saveQuickSale(signer: Shop, sale: Omit<Queued, "shop" | "at">, onSafe?: () => void): Promise<"sent" | "waiting"> {
   if (!signer.address) throw new Error("Open your shop on this phone first.");
   const item: Queued = { ...sale, shop: signer.address, at: Date.now() };
   // A wallet asks its owner to sign, so it can't send by itself later.
   const queued = signer.mode === "device" && writeQueue([...readQueue().filter((x) => x.id !== item.id), item]);
+  if (queued) onSafe?.();
+  const sent = send(signer, item);
+  inFlight.set(item.id, sent);
   try {
-    await send(signer, item);
+    await sent;
     if (queued) drop(item.id);
     return "sent";
   } catch (e) {
     if (queued && !refused(e)) return "waiting";
     if (queued) drop(item.id);
     throw e;
+  } finally {
+    inFlight.delete(item.id);
   }
 }
 
 export async function removeQuickSale(signer: Shop, id: string, forShop?: string) {
+  await inFlight.get(id)?.catch(() => undefined);
   const waiting = readQueue().some((x) => x.id === id);
   drop(id);
   try {
@@ -132,17 +142,53 @@ export function useSendWaiting(signer: Shop) {
   }, [signer.mode, signer.address]);
 }
 
+interface Listed {
+  sales: QuickSale[];
+  sellers?: Record<string, string>;
+  more?: boolean;
+}
+const RECENT = 200;
+const FULL_EVERY_MS = 10 * 60_000;
+const lastFull = new Map<string, number>();
+
+/// All of a shop's own sales, however many. The whole list loads once and then
+/// every ten minutes. In between only the newest are asked for, so a busy shop
+/// stays fast on a weak connection.
+async function loadOwn(signer: Shop, before: Listed | undefined): Promise<Listed> {
+  const key = signer.address!.toLowerCase();
+  const ask = (payload: object) => postAction<Listed>("/growth/quick/list", signer, "quick.list", payload);
+  if (before && signer.mode === "device" && Date.now() - (lastFull.get(key) ?? 0) < FULL_EVERY_MS) {
+    const recent = await ask({ limit: RECENT });
+    const oldest = recent.sales[recent.sales.length - 1]?.timestamp;
+    // The server knows best about the newest ones. Anything older stays as it was.
+    const older = recent.more && oldest ? before.sales.filter((s) => s.timestamp < oldest) : [];
+    return { sales: [...recent.sales, ...older], sellers: { ...before.sellers, ...recent.sellers } };
+  }
+  const all = new Map<string, QuickSale>();
+  let sellers: Record<string, string> = {};
+  // A wallet asks its owner to sign each page, so it gets the newest 1,000.
+  for (let page = 0; page < (signer.mode === "device" ? 50 : 1); page++) {
+    const r = await ask({ page });
+    for (const s of r.sales) all.set(s.id, s);
+    sellers = { ...sellers, ...r.sellers };
+    if (!r.more) break;
+  }
+  lastFull.set(key, Date.now());
+  return { sales: [...all.values()], sellers };
+}
+
 /// The shop's own list. It is private, so it is signed: a shop on this phone
 /// loads it silently, a wallet shop taps once because the wallet asks to sign.
 export function useQuickSales(signer: Shop, forShop?: string) {
+  const client = useQueryClient();
   const [opened, setOpened] = useState(false);
   const auto = signer.mode === "device";
   const q = useQuery({
     queryKey: ["quick", signer.address, forShop],
     queryFn: () =>
       forShop
-        ? postAction<{ sales: QuickSale[]; sellers?: Record<string, string> }>("/growth/team/sales", signer, "sales.list", { forShop })
-        : postAction<{ sales: QuickSale[]; sellers?: Record<string, string> }>("/growth/quick/list", signer, "quick.list", {}),
+        ? postAction<Listed>("/growth/team/sales", signer, "sales.list", { forShop })
+        : loadOwn(signer, client.getQueryData<Listed>(["quick", signer.address, forShop])),
     enabled: Boolean(signer.address && (auto || opened)),
     refetchInterval: auto ? 30_000 : false,
     refetchOnWindowFocus: auto,
@@ -166,6 +212,9 @@ export function useQuickSales(signer: Shop, forShop?: string) {
     loading: q.isFetching,
     error: q.error,
     open: () => (opened ? void q.refetch() : setOpened(true)),
-    refetch: q.refetch,
+    refetch: () => {
+      if (signer.address) lastFull.delete(signer.address.toLowerCase());
+      return q.refetch();
+    },
   };
 }

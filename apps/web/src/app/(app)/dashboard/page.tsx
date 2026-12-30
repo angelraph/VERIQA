@@ -10,7 +10,8 @@ import { useShop, ShopGate } from "@/components/app/useShop";
 import { ADDR } from "@/lib/config";
 import { useMoney, formatUSD, shorten, timeAgo } from "@/lib/money";
 import type { SaleRecord } from "@/lib/api";
-import { Card, ScoreRing, TierBadge, Progress, Badge } from "@/components/ui";
+import { useQuickSales } from "@/lib/quickSales";
+import { Card, ScoreRing, ShopBadge, TierBadge, Progress, Badge } from "@/components/ui";
 import { AreaChart, SplitBar } from "@/components/Sparkline";
 import { Reveal } from "@/components/motion";
 import { useQuery } from "@tanstack/react-query";
@@ -22,7 +23,10 @@ import { ReferralCard, BackupNudge, QuietShopNudge } from "@/components/app/Grow
 
 const DAY = 86_400_000;
 
-function within(list: SaleRecord[], fromMsAgo: number, toMsAgo = 0) {
+/// What every kind of sale has, scanned by the customer or saved by the shop.
+type AnySale = Pick<SaleRecord, "timestamp" | "amountUSD" | "local">;
+
+function within<T extends AnySale>(list: T[], fromMsAgo: number, toMsAgo = 0): T[] {
   const now = Date.now();
   return list.filter((s) => {
     const t = new Date(s.timestamp).getTime();
@@ -41,28 +45,31 @@ export default function DashboardPage() {
 
 function Overview() {
   const { id, m, sales } = useShop();
+  const quick = useQuickSales(id);
   const { nameOf } = useCustomerNames(id.address);
   const money = useMoney();
   const [range, setRange] = useState<7 | 30>(30);
-  const sum = (xs: SaleRecord[]) => xs.reduce((a, s) => a + money.of(s), 0);
+  const own = useMemo(() => quick.all.filter((s) => !s.cancelledAt), [quick.all]);
+  const everySale = useMemo<AnySale[]>(() => [...sales, ...own], [sales, own]);
+  const sum = (xs: AnySale[]) => xs.reduce((a, s) => a + money.of(s), 0);
 
   const today = useMemo(() => {
     const start = new Date();
     start.setHours(0, 0, 0, 0);
-    return sales.filter((s) => new Date(s.timestamp) >= start);
-  }, [sales]);
+    return everySale.filter((s) => new Date(s.timestamp) >= start);
+  }, [everySale]);
 
-  const cur = within(sales, range * DAY);
-  const prev = within(sales, 2 * range * DAY, range * DAY);
-  const thisWeek = within(sales, 7 * DAY);
-  const lastWeek = within(sales, 14 * DAY, 7 * DAY);
+  const cur = within(everySale, range * DAY);
+  const prev = within(everySale, 2 * range * DAY, range * DAY);
+  const thisWeek = within(everySale, 7 * DAY);
+  const lastWeek = within(everySale, 14 * DAY, 7 * DAY);
 
   const series = Array.from({ length: range }, (_, i) => {
     const d = new Date();
     d.setHours(0, 0, 0, 0);
     d.setDate(d.getDate() - (range - 1 - i));
     const next = d.getTime() + DAY;
-    const day = sales.filter((s) => {
+    const day = everySale.filter((s) => {
       const t = new Date(s.timestamp).getTime();
       return t >= d.getTime() && t < next;
     });
@@ -70,7 +77,7 @@ function Overview() {
   });
 
   const seenBefore = new Set(within(sales, 3650 * DAY, 7 * DAY).map((s) => s.payer.toLowerCase()));
-  const weekCustomers = new Set(thisWeek.map((s) => s.payer.toLowerCase()));
+  const weekCustomers = new Set(within(sales, 7 * DAY).map((s) => s.payer.toLowerCase()));
   const newCustomers = [...weekCustomers].filter((c) => !seenBefore.has(c)).length;
   const returning = weekCustomers.size - newCustomers;
 
@@ -81,6 +88,7 @@ function Overview() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sales, money.currency, money.rate]);
 
+  const recent = useMemo(() => [...sales.slice(0, 8), ...own.slice(0, 8)].sort((a, b) => b.timestamp.localeCompare(a.timestamp)).slice(0, 8), [sales, own]);
   const b = m.indexed?.scoreBreakdown;
   // "Amaka's shop" greets as "Amaka", not "Amaka's". A name that starts with
   // a filler word ("The Corner Shop") is used whole.
@@ -188,9 +196,9 @@ function Overview() {
         </Card>
       </div>
 
-      <BackupNudge sales={sales.length} isDevice={id.mode === "device"} />
-      <QuietShopNudge sales={sales} name={m.profile.name} />
-      <WeeklyInsight id={id.address!} thisWeek={money.label(sum(thisWeek))} lastWeek={money.label(sum(lastWeek))} />
+      <BackupNudge sales={everySale.length} isDevice={id.mode === "device"} />
+      <QuietShopNudge sales={everySale} name={m.profile.name} />
+      <WeeklyInsight id={id.address!} thisWeek={money.label(sum(within(sales, 7 * DAY)))} lastWeek={money.label(sum(within(sales, 14 * DAY, 7 * DAY)))} />
       <ReferralCard shop={id.address!} name={m.profile.name} />
       <YourMoney />
 
@@ -261,9 +269,21 @@ function Overview() {
             View all sales
           </Link>
         </div>
-        {sales.length ? (
+        {recent.length ? (
           <ul className="divide-y divide-ink-100 border-t border-ink-100">
-            {sales.slice(0, 8).map((s) => (
+            {recent.map((s) =>
+              "id" in s ? (
+                <li key={s.id} className="flex items-center justify-between gap-3 px-5 py-3 sm:px-6">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <ShopBadge confirmed={s.customerConfirmed} />
+                    {s.seller && <span className="truncate text-sm font-medium text-ink-800">{s.seller}</span>}
+                  </div>
+                  <div className="text-right">
+                    <div className="font-semibold tabular-nums">{money.label(money.of(s))}</div>
+                    <div className="text-xs text-ink-500">{timeAgo(s.timestamp)}</div>
+                  </div>
+                </li>
+              ) : (
               <li key={s.receiptId}>
                 <Link href={`/receipt/${s.receiptId}`} className="flex items-center justify-between gap-3 px-5 py-3 transition hover:bg-canvas sm:px-6">
                   <div className="flex min-w-0 items-center gap-3">
@@ -279,7 +299,8 @@ function Overview() {
                   </div>
                 </Link>
               </li>
-            ))}
+              )
+            )}
           </ul>
         ) : (
           <div className="border-t border-ink-100 px-6 py-10 text-center text-sm text-ink-500">
@@ -303,7 +324,7 @@ function WeeklyInsight({ id, thisWeek, lastWeek }: { id: string; thisWeek: strin
     <Card className="bg-brand-soft">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="max-w-2xl">
-          <div className="eyebrow">This week</div>
+          <div className="eyebrow">Confirmed by customers this week</div>
           <ul className="mt-2 space-y-1.5 text-ink-800">
             {q.data.sentences.map((line) => (
               <li key={line} className="flex gap-2">
@@ -328,7 +349,7 @@ function WeeklyInsight({ id, thisWeek, lastWeek }: { id: string; thisWeek: strin
           </div>
         </div>
       </div>
-      <p className="mt-3 text-[11px] text-ink-500">Worked out from your recorded sales only. No AI guesses.</p>
+      <p className="mt-3 text-[11px] text-ink-500">Worked out from the sales your customers confirmed. No AI guesses.</p>
     </Card>
   );
 }
@@ -337,7 +358,7 @@ function Metric({ label, value, change }: { label: string; value: string; change
   return (
     <div>
       <div className="text-xs text-ink-500">{label}</div>
-      <div className="mt-1 flex items-center gap-2">
+      <div className="mt-1 flex flex-wrap items-center gap-x-2">
         <span className="font-display text-xl font-bold tabular-nums">{value}</span>
         {change !== undefined && (
           <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${change >= 0 ? "bg-mint-50 text-mint-600" : "bg-rose-50 text-rose-600"}`}>

@@ -48,7 +48,9 @@ app.get("/api/health", async (req, res) => {
 
 // On serverless hosting there is no always-on poller, so reads first catch up
 // on the chain (throttled, locked and time-bounded; see sync.ts).
-const catchUp: express.RequestHandler = (_req, _res, next) => {
+// Saving something never waits for that: only reads do.
+const catchUp: express.RequestHandler = (req, _res, next) => {
+  if (req.method !== "GET") return next();
   syncIfStale()
     .catch(() => undefined)
     .finally(() => next());

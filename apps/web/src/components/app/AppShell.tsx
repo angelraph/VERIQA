@@ -124,7 +124,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="min-h-screen bg-canvas">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-ink-200/70 bg-white lg:flex">
         <div className="flex h-16 items-center px-5">
-          <Link href="/" aria-label="Veriga home">
+          <Link prefetch={false} href="/" aria-label="Veriga home">
             <Logo size="sm" />
           </Link>
         </div>
@@ -145,6 +145,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {nav.map((n) => (
             <Link
               key={n.href}
+              prefetch={STAFF_HREFS.includes(n.href) ? undefined : false}
               href={n.href}
               className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${isActive(n.href, n.exact) ? "bg-violet-50 text-violet-800" : "text-ink-600 hover:bg-ink-100 hover:text-ink-900"}`}
             >
@@ -161,11 +162,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           ) : (
             <>
               {m.registered && id.address && (
-                <Link href={`/m/${m.qieName ?? id.address}`} className="flex items-center justify-between rounded-lg px-3 py-2 text-sm text-ink-600 hover:bg-ink-100">
+                <Link prefetch={false} href={`/m/${m.qieName ?? id.address}`} className="flex items-center justify-between rounded-lg px-3 py-2 text-sm text-ink-600 hover:bg-ink-100">
                   Public profile <span>↗</span>
                 </Link>
               )}
-              <Link href="/" className="block rounded-lg px-3 py-2 text-sm text-ink-500 hover:bg-ink-100">
+              <Link prefetch={false} href="/" className="block rounded-lg px-3 py-2 text-sm text-ink-500 hover:bg-ink-100">
                 Back to the Veriga site
               </Link>
             </>
@@ -176,7 +177,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="lg:pl-64">
         <header className="sticky top-0 z-20 border-b border-ink-200/70 bg-white/85 backdrop-blur-xl">
           <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6">
-            <Link href="/" className="lg:hidden" aria-label="Veriga home">
+            <Link prefetch={false} href="/" className="lg:hidden" aria-label="Veriga home">
               <Logo size="sm" />
             </Link>
             <div className="hidden text-sm text-ink-500 lg:block">
@@ -205,7 +206,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <nav className="fixed inset-x-0 bottom-0 z-30 grid border-t border-ink-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" style={{ gridTemplateColumns: `repeat(${mobileHrefs.length}, minmax(0, 1fr))` }}>
         {NAV.filter((n) => mobileHrefs.includes(n.href)).map((n) => (
-          <Link key={n.href} href={n.href} className={`flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium ${isActive(n.href, n.exact) ? "text-violet-700" : "text-ink-500"}`}>
+          <Link key={n.href} prefetch={STAFF_HREFS.includes(n.href) ? undefined : false} href={n.href} className={`flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium ${isActive(n.href, n.exact) ? "text-violet-700" : "text-ink-500"}`}>
             <Icon name={n.icon} />
             {t(n.label)}
           </Link>

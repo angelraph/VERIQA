@@ -66,7 +66,7 @@ function Today() {
       `🙋 ${d.today.customers} customer${d.today.customers === 1 ? "" : "s"} (${d.today.newCustomers} new)`,
       d.today.bestHour !== null ? `⏰ Busiest around ${hourLabel(d.today.bestHour)}` : null,
       d.owed.count ? `📒 ${d.owed.count} still owe ${owed}` : null,
-      own.length ? `✅ ${d.today.sales} confirmed by the customer, ${own.length} recorded by the shop.` : `Every sale is confirmed by the customer and saved on QIE.`,
+      own.length ? `✅ ${d.today.sales} confirmed by the customer, ${own.length} saved by the shop.` : `Every sale is confirmed by the customer and saved on QIE.`,
     ].filter(Boolean);
     shareText(lines.join("\n"), `${siteOrigin()}/m/${m.qieName ?? id.address}`);
   }

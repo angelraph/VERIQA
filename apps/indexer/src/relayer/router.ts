@@ -9,7 +9,7 @@ import { checkForwardCall, gasTopUpDecision, type Target } from "./policy";
 import { SharedRateLimiter } from "./sharedLimiter";
 import { notifyMerchant } from "../growth/push";
 import { localLabel, saveLocalAmount } from "../growth/saleLocal";
-import { noteTeamConfirmation } from "../growth/team";
+import { isWrittenDown, MAX_ONCHAIN_UNITS, MAX_RECORD_UNITS, noteTeamConfirmation } from "../growth/team";
 import { normalizePrivateKey } from "../keys";
 
 /// Gas relayer: merchants and customers sign with keys on their phones, and the
@@ -17,7 +17,7 @@ import { normalizePrivateKey } from "../keys";
 /// signatures (the forwarder and the contracts check them on-chain).
 export const relayRouter = Router();
 
-const perSigner = new SharedRateLimiter("signer", Number(process.env.RELAY_LIMIT_PER_SIGNER_HOUR ?? 60), 3_600_000);
+const perSigner = new SharedRateLimiter("signer", Number(process.env.RELAY_LIMIT_PER_SIGNER_HOUR ?? 600), 3_600_000);
 const perCustomer = new SharedRateLimiter("customer", Number(process.env.RELAY_LIMIT_PER_CUSTOMER_HOUR ?? 20), 3_600_000);
 const global = new SharedRateLimiter("global", Number(process.env.RELAY_LIMIT_GLOBAL_DAY ?? 20_000), 86_400_000);
 
@@ -258,7 +258,9 @@ relayRouter.post("/pending", async (req, res) => {
     res.status(400).json({ error: "malformed sale" });
     return;
   }
-  if (amount <= 0n || amount > 5_000_000_000n) {
+  // Bigger than QIE's contract takes: kept in the shop's own record, and only
+  // when the shop wrote that exact sale down first.
+  if (amount <= 0n || amount > MAX_RECORD_UNITS || (amount > MAX_ONCHAIN_UNITS && !(await isWrittenDown(getAddress(b.merchant), b.saleRef, amount)))) {
     res.status(400).json({ error: "AmountTooLarge" });
     return;
   }
@@ -298,8 +300,8 @@ relayRouter.post("/pending", async (req, res) => {
   const label = local ? localLabel(local) : `$${(Number(amount) / 1e6).toFixed(2)}`;
   await notifyMerchant(merchant, {
     title: soldBy ? `${soldBy} sold ${label}` : `Customer confirmed ${label}`,
-    body: soldBy ? "The customer confirmed it. Open Veriga to save it on QIE." : "Open Veriga and approve it in your wallet to save it on QIE.",
-    url: soldBy ? "/dashboard/today" : "/sell",
+    body: amount > MAX_ONCHAIN_UNITS ? "It is in your sales record." : soldBy ? "The customer confirmed it. Open Veriga to save it on QIE." : "Open Veriga and approve it in your wallet to save it on QIE.",
+    url: soldBy || amount > MAX_ONCHAIN_UNITS ? "/dashboard/today" : "/sell",
     tag: `pending-${saleRef.slice(2, 14)}`,
   });
   res.json({ ok: true });

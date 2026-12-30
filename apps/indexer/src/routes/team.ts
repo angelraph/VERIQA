@@ -6,7 +6,7 @@ import { verifyAction } from "../growth/auth";
 import { checkDebtAmount } from "../growth/saleLocal";
 import { decodeProfileURI } from "../growth/profile";
 import { notifyMerchant } from "../growth/push";
-import { memberId, memberOf } from "../growth/team";
+import { MAX_ONCHAIN_UNITS, MAX_RECORD_UNITS, memberId, memberOf } from "../growth/team";
 import { SharedRateLimiter } from "../relayer/sharedLimiter";
 import { baseUnitsToUSD } from "../trust/deriveInputs";
 import { getRates } from "./fx";
@@ -18,8 +18,6 @@ export const teamRouter = Router();
 
 const joins = new SharedRateLimiter("team-join", 30, 3_600_000);
 const MAX_TEAM = 200;
-/// The contract refuses a customer-confirmed cash sale above this.
-const MAX_CONFIRMED_UNITS = 5_000n * 1_000_000n;
 const REF = /^0x[0-9a-f]{64}$/;
 const WEEK_MS = 7 * 86_400_000;
 
@@ -99,12 +97,13 @@ teamRouter.post("/set", async (req, res) => {
 
 /// Before a sales person shows a QR, the sale is written down here. Only a sale
 /// on this list can later be saved on QIE by the owner's phone, and only for
-/// the same amount.
+/// the same amount. The owner's own phone uses it too, for a sale too big for QIE.
 teamRouter.post("/offer", async (req, res) => {
   const v = await verifyAction(req.body, "team.offer");
   if (!v.ok) return bad(res, 401, v.reason);
   const p = v.payload as { forShop?: unknown; saleRef?: unknown; amount?: unknown; local?: unknown };
-  const m = await memberOf(p.forShop, v.signer);
+  const owner = p.forShop === v.signer && (await db.merchant.findUnique({ where: { wallet: v.signer }, select: { wallet: true } }));
+  const m = owner ? { merchantWallet: v.signer, name: "" } : await memberOf(p.forShop, v.signer);
   if (!m) return bad(res, 403, "you are not on this shop's team");
   const saleRef = typeof p.saleRef === "string" ? p.saleRef.toLowerCase() : "";
   if (!REF.test(saleRef)) return bad(res, 400, "bad sale");
@@ -114,7 +113,7 @@ teamRouter.post("/offer", async (req, res) => {
   } catch {
     return bad(res, 400, "bad amount");
   }
-  if (units <= 0n || units > MAX_CONFIRMED_UNITS) return bad(res, 400, "AmountTooLarge");
+  if (units <= 0n || units > MAX_RECORD_UNITS) return bad(res, 400, "AmountTooLarge");
   const local = p.local ? checkDebtAmount(p.local, units, (await getRates())?.rates ?? {}) : null;
   const id = `${m.merchantWallet}:${saleRef}`.toLowerCase();
   const row = await db.saleSeller.upsert({
@@ -157,7 +156,7 @@ teamRouter.post("/todo", async (req, res) => {
   if (!v.ok) return bad(res, 401, v.reason);
   const [team, waiting] = await Promise.all([
     db.teamMember.count({ where: { merchantWallet: v.signer, removedAt: null } }),
-    db.pendingSale.findMany({ where: { merchant: v.signer }, orderBy: { createdAt: "desc" }, take: 500 }),
+    db.pendingSale.findMany({ where: { merchant: v.signer, createdAt: { gte: new Date(Date.now() - 31 * 86_400_000) } }, orderBy: { createdAt: "desc" }, take: 5000 }),
   ]);
   const refs = waiting.map((w) => w.saleRef);
   const [offers, saved] = refs.length
@@ -172,7 +171,7 @@ teamRouter.post("/todo", async (req, res) => {
   res.json({
     team,
     sales: waiting
-      .filter((w) => amounts.get(w.saleRef) === w.amount && !done.has(w.saleRef) && Number(w.deadline) > soon)
+      .filter((w) => amounts.get(w.saleRef) === w.amount && BigInt(w.amount) <= MAX_ONCHAIN_UNITS && !done.has(w.saleRef) && Number(w.deadline) > soon)
       .slice(0, 50)
       .map((w) => ({ saleRef: w.saleRef, customer: w.customer, amount: w.amount, deadline: w.deadline, customerSignature: w.customerSig })),
   });
