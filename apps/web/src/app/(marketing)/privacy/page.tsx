@@ -22,7 +22,7 @@ export default function PrivacyPage() {
         <ul>
           <li>Phone numbers, emails or ID documents</li>
           <li>The name of a customer who confirms a sale</li>
-          <li>Your phone key or wallet private key, which never leaves your device</li>
+          <li>Your passcode, or a phone key or wallet private key we could use. A key leaves your device only if you back it up, and then it is locked with your passcode</li>
           <li>Card or bank details</li>
         </ul>
         <h2>What our servers see</h2>
@@ -44,6 +44,12 @@ export default function PrivacyPage() {
           their phone&apos;s anonymous address, so the owner can approve or remove them. We also keep who rang up
           a confirmed sale. Only the shop can open this. The blockchain gets a seal of the sale: the shop&apos;s address, the time and a code made from the signed record. It shows that a
           sale was recorded, but not the amount, the seller or anything about the customer. A seal can&apos;t be deleted. The amount stays with us and with the shop, which can show it to someone it chooses.
+        </p>
+        <h2>Backups</h2>
+        <p>
+          If you choose &quot;Save it with Veriga&quot;, our server keeps your shop&apos;s key locked with your passcode, plus a code that lets us check the passcode without knowing it. We can&apos;t open it, and
+          you can remove it at any time in Backup and safety. The names you give to customers are encrypted with your shop&apos;s key on your phone before a copy is saved with us, so they come back
+          on a new phone and we can&apos;t read them.
         </p>
         <h2>Bring a friend</h2>
         <p>

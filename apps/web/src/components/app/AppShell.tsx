@@ -11,6 +11,7 @@ import { useLang } from "@/lib/i18n";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { CurrencySwitch } from "@/components/app/CurrencySwitch";
 import { useSendWaiting } from "@/lib/quickSales";
+import { useNamesBackup } from "@/lib/safe";
 import { isStaffDevice, getStaffName, signOutDevice } from "@/lib/deviceKey";
 import { fetchMyState, leaveTeam, setMembership, useActor, useSaveTeamSales } from "@/lib/team";
 
@@ -24,6 +25,7 @@ const ICONS: Record<string, ReactNode> = {
   today: <path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h3v3H8z" />,
   debts: <path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M9 8h6" />,
   customers: <path d="M16 19v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 17.5V19M10 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6M20 19v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 5.15a3 3 0 0 1 0 5.7" />,
+  backup: <path d="M12 3l8 3v6c0 4.5-3.2 7.7-8 9-4.8-1.3-8-4.5-8-9V6zM8.5 12l2.5 2.5 4.5-5" />,
   poster: <path d="M6 3h12v18H6zM9 7h6M9 11h6M9 15h3" />,
   settings: <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" />,
 };
@@ -41,6 +43,7 @@ const NAV = [
   { href: "/me/owed", label: "nav.owed", icon: "debts" },
   { href: "/poster", label: "nav.poster", icon: "poster" },
   { href: "/dashboard/pool", label: "nav.pool", icon: "capital" },
+  { href: "/dashboard/backup", label: "nav.backup", icon: "backup" },
   { href: "/dashboard/settings", label: "nav.settings", icon: "settings" },
 ];
 
@@ -81,6 +84,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, []);
   const staff = { isStaff: Boolean(member) || cashier.on, name: member?.name ?? cashier.name };
   useSaveTeamSales(id, m.registered && !member);
+  useNamesBackup(id, m.registered && !member && !cashier.on);
 
   // The owner can remove someone from anywhere, so their phone keeps asking.
   const mine = useQuery({

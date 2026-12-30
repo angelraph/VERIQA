@@ -28,7 +28,7 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     group: "Getting started",
     q: "Can I check my shop's sales when I'm not there?",
-    a: "Yes. In Settings, make a backup and open it on your own second phone or computer with your passcode. You'll see each day's sales there. You also see what each of your sales people sold.",
+    a: "Yes. In Settings, open Backup and safety, make a backup and open it on your own second phone or computer with your passcode. You'll see each day's sales there. You also see what each of your sales people sold.",
   },
   {
     group: "Getting started",
@@ -102,8 +102,13 @@ export const FAQ_ITEMS: FaqItem[] = [
   },
   {
     group: "Fees and support",
-    q: "I lost my phone. Is my record gone?",
-    a: "Your receipts are on the blockchain, so the record itself is safe. To keep controlling your shop, back up your key from the dashboard and keep it somewhere safe. You can also import it into QIE Wallet.",
+    q: "I lost my phone. How do I get my shop back?",
+    a: "Open veriga.xyz/restore on your new phone or computer. If you saved your shop with Veriga, type its name and your passcode. You can also use your backup file, the link you sent yourself or your printed page. Your sales, debt book, sales people and customer names come back. So make a backup today: in Settings, open Backup and safety and choose a passcode. Without a backup, or another phone or computer that still has the shop, nobody can open it again, not even Veriga. If you used QIE Wallet, restore the wallet with its own recovery words instead.",
+  },
+  {
+    group: "Trust and data",
+    q: "Can I lose my sales history?",
+    a: "Every sale is saved with Veriga as soon as your phone has network, and then goes on QIE, so losing your phone doesn't lose them. The one gap is a sale made with no network: it waits on that phone until the network is back. In Backup and safety you can also download your full history from the first day, as a file that opens in Excel, with the proof for each sale you saved without scanning.",
   },
   {
     group: "Trust and data",

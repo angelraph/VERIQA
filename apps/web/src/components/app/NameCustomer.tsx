@@ -4,8 +4,8 @@ import { useState } from "react";
 import { useShop } from "@/components/app/useShop";
 import { useCustomerNames } from "@/lib/customerNames";
 
-/// Under the green tick: who was that? The shop can name the customer (only on
-/// this phone), and sees how many times they have bought before.
+/// Under the green tick: who was that? The shop can name the customer, and
+/// sees how many times they have bought before.
 export function NameCustomer({ payer }: { payer: string }) {
   const { id, sales } = useShop();
   const { nameOf, setName } = useCustomerNames(id.address);
@@ -52,7 +52,7 @@ export function NameCustomer({ payer }: { payer: string }) {
           Save
         </button>
       </div>
-      <p className="mt-1.5 text-xs text-ink-500">Only you see this name. It stays on this phone, never on the blockchain.</p>
+      <p className="mt-1.5 text-xs text-ink-500">Only you see this name. It never goes on the blockchain, and its backup is locked so Veriga can&apos;t read it.</p>
     </form>
   );
 }

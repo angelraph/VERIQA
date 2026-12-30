@@ -92,6 +92,13 @@ export default function OnboardPage() {
         </div>
         <p className="mt-1 text-ink-500">{t("onb.sub")}</p>
       </div>
+      <Link href="/restore" className="flex items-center justify-between gap-3 rounded-2xl bg-white p-4 text-left text-sm ring-1 ring-ink-200 transition hover:ring-violet-300">
+        <span>
+          <span className="block font-semibold text-ink-900">{t("rs.lost")}</span>
+          <span className="text-ink-500">{t("rs.dontOpen")}</span>
+        </span>
+        <span className="shrink-0 font-semibold text-violet-700">{t("rs.lostGo")} ›</span>
+      </Link>
       <Link href="/join" className="block rounded-2xl bg-violet-50 p-4 text-sm font-medium text-violet-900 ring-1 ring-violet-200/60">
         {t("tm.workHere")} <span className="underline">{t("tm.workJoin")}</span>
       </Link>

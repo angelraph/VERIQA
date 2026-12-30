@@ -5,9 +5,9 @@ import { useQuery } from "@tanstack/react-query";
 import { QRCodeSVG } from "qrcode.react";
 import { fetchReward, fetchReferrals, fetchPushKey, type SaleRecord } from "@/lib/api";
 import { postAction, type ActionSigner } from "@/lib/appActions";
-import { exportDeviceKey } from "@/lib/deviceKey";
 import { API_BASE } from "@/lib/config";
-import { sealKey, passcodeProblem, restoreLink } from "@/lib/backup";
+import { backupSavedAt } from "@/lib/backup";
+import { useSafe } from "@/lib/safe";
 import { joinLink, shareText } from "@/lib/share";
 import { Card, Button, ErrorText } from "@/components/ui";
 import { WhatsAppButton } from "@/components/WhatsAppIcon";
@@ -211,18 +211,13 @@ export function ReferralCard({ shop, name }: { shop: string; name: string }) {
 }
 
 /// From the first sale the shop has something to lose, so nudge a backup.
-export function BackupNudge({ sales, isDevice }: { sales: number; isDevice: boolean }) {
-  const [backedUp, setBackedUp] = useState(true);
-  useEffect(() => {
-    try {
-      setBackedUp(Boolean(localStorage.getItem("veriga.backedUpAt")));
-    } catch {
-      setBackedUp(true);
-    }
-  }, []);
-  if (!isDevice || backedUp || sales < 1) return null;
+export function BackupNudge({ sales, signer }: { sales: number; signer: ActionSigner & { mode: "wallet" | "device" | null } }) {
+  const [onPhone, setOnPhone] = useState(true);
+  useEffect(() => setOnPhone(Boolean(signer.address && backupSavedAt(signer.address))), [signer.address]);
+  const safe = useSafe(signer, !onPhone);
+  if (signer.mode !== "device" || onPhone || !safe.data || safe.data.backupAt || sales < 1) return null;
   return (
-    <a href="/dashboard/settings#backup" className="flex items-center justify-between gap-3 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
+    <a href="/dashboard/backup" className="flex items-center justify-between gap-3 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
       <span>
         <b>Back up your shop.</b> You have {sales} {sales === 1 ? "sale" : "sales"} on record. If this phone is lost, a backup brings your shop back in one minute.
       </span>
@@ -261,105 +256,3 @@ export function QuietShopNudge({ sales, name }: { sales: Pick<SaleRecord, "times
     </div>
   );
 }
-
-/// Encrypted backup: a passcode seals the shop key, shown as a QR another
-/// phone can scan to take over the shop, plus a file to keep.
-export function BackupCard() {
-  const [pass, setPass] = useState("");
-  const [pass2, setPass2] = useState("");
-  const [blob, setBlob] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-  const [showRaw, setShowRaw] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const problem = pass ? passcodeProblem(pass) : null;
-
-  async function make() {
-    setError(null);
-    setBusy(true);
-    try {
-      const k = exportDeviceKey();
-      if (!k) throw new Error("There is no shop key on this phone.");
-      setBlob(await sealKey(k, pass));
-      try {
-        localStorage.setItem("veriga.backedUpAt", new Date().toISOString());
-      } catch {
-        // ignore
-      }
-    } catch (e) {
-      setError(e);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function download() {
-    if (!blob) return;
-    const text = `Veriga shop backup\n\nTo restore, open this link on the new phone and type your passcode:\n${restoreLink(blob)}\n\nKeep this file and your passcode in different places.\n`;
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
-    a.download = "veriga-shop-backup.txt";
-    a.click();
-    URL.revokeObjectURL(a.href);
-  }
-
-  return (
-    <Card>
-      <h2 id="backup" className="scroll-mt-24 font-semibold">Back up your shop, or open it on another phone or computer 🔐</h2>
-      <p className="mt-1 text-sm text-ink-500">
-        Your shop key lives on this phone. One backup does two jobs: it brings your shop back if this phone is lost, and it opens your shop on your own second phone or
-        computer, so you can check sales when you are away. It is locked with a passcode only you know, and Veriga never sees it.
-      </p>
-      {!blob ? (
-        <div className="mt-4 grid gap-3 sm:max-w-md">
-          <input type="password" value={pass} onChange={(e) => setPass(e.target.value)} placeholder="Choose a passcode (6+ characters)" className="input" autoComplete="new-password" />
-          <input type="password" value={pass2} onChange={(e) => setPass2(e.target.value)} placeholder="Type it again" className="input" autoComplete="new-password" />
-          {problem && <p className="text-sm text-amber-700">{problem}</p>}
-          {pass2 && pass !== pass2 && <p className="text-sm text-amber-700">The two passcodes don&apos;t match.</p>}
-          <Button loading={busy} disabled={!pass || Boolean(problem) || pass !== pass2} onClick={make}>
-            Make my backup
-          </Button>
-          <p className="text-xs text-ink-400">A longer passcode is safer. Write it down somewhere other than this phone.</p>
-        </div>
-      ) : (
-        <div className="mt-4 grid gap-4 sm:grid-cols-[auto_1fr] sm:items-start">
-          <div className="rounded-2xl bg-white p-3 ring-1 ring-ink-200">
-            <QRCodeSVG value={restoreLink(blob)} size={180} />
-          </div>
-          <div className="space-y-3 text-sm text-ink-600">
-            <p>
-              <b>On another phone:</b> scan this with its camera, then type your passcode there. This phone keeps working too.
-            </p>
-            <p>
-              <b>On a computer:</b> copy the link, open it there, then type your passcode.
-            </p>
-            <p>
-              <b>Keeping it safe?</b> Download the backup file and keep it somewhere other than this phone, like your email or a memory card.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Button onClick={download}>Download backup file</Button>
-              <Button variant="secondary" onClick={() => void navigator.clipboard?.writeText(restoreLink(blob)).then(() => setCopied(true), () => undefined)}>
-                {copied ? "Link copied" : "Copy link"}
-              </Button>
-              <Button variant="ghost" onClick={() => setBlob(null)}>
-                Done
-              </Button>
-            </div>
-            <p className="text-xs text-ink-400">Never send the link and the passcode together. Anyone with both controls your shop. For your sales people, use &quot;People who sell for you&quot; instead.</p>
-          </div>
-        </div>
-      )}
-      <button className="mt-4 text-xs text-ink-400 underline" onClick={() => setShowRaw((v) => !v)}>
-        {showRaw ? "Hide raw key" : "Show raw key (for QIE Wallet import)"}
-      </button>
-      {showRaw && (
-        <div className="mt-2 rounded-xl bg-amber-50 p-4 ring-1 ring-amber-200">
-          <div className="text-xs font-semibold text-amber-600">Anyone with this key controls your shop. Never share it.</div>
-          <div className="mt-2 break-all font-mono text-sm text-ink-900">{exportDeviceKey()}</div>
-        </div>
-      )}
-      <ErrorText error={error} />
-    </Card>
-  );
-}
-

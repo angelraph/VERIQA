@@ -13,6 +13,7 @@ import { debtsRouter } from "./routes/debts";
 import { friendsRouter } from "./routes/friends";
 import { quickRouter } from "./routes/quick";
 import { teamRouter } from "./routes/team";
+import { safeRouter } from "./routes/safe";
 import { logRouter } from "./routes/log";
 import { actionHistory, catchAsync, deleteOldErrors, logError } from "./log";
 import { syncIfStale, syncNow } from "./sync";
@@ -21,6 +22,8 @@ import { probeHealth, type HealthReport } from "./health";
 
 const app = express();
 app.use(cors());
+// A big shop's encrypted customer names are longer than anything else sent here.
+app.use("/api/growth/safe/names", express.json({ limit: "512kb" }));
 app.use(express.json({ limit: "64kb" }));
 app.use(actionHistory);
 
@@ -135,7 +138,7 @@ app.get("/api/cron/daily", async (req, res) => {
   }
 });
 
-for (const r of [merchantsRouter, customersRouter, tractionRouter, relayRouter, fxRouter, receiptsRouter, creditRouter, debtsRouter, friendsRouter, quickRouter, teamRouter, growthRouter, logRouter]) catchAsync(r);
+for (const r of [merchantsRouter, customersRouter, tractionRouter, relayRouter, fxRouter, receiptsRouter, creditRouter, debtsRouter, friendsRouter, quickRouter, teamRouter, safeRouter, growthRouter, logRouter]) catchAsync(r);
 
 app.use("/api/merchants", merchantsRouter);
 app.use("/api/customers", customersRouter);
@@ -148,6 +151,7 @@ app.use("/api/growth/debts", debtsRouter);
 app.use("/api/growth/friends", friendsRouter);
 app.use("/api/growth/quick", quickRouter);
 app.use("/api/growth/team", teamRouter);
+app.use("/api/growth/safe", safeRouter);
 app.use("/api/growth", growthRouter);
 app.use("/api/log", logRouter);
 

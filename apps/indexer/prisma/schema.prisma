@@ -262,6 +262,19 @@ model SaleSeller {
   @@index([merchantWallet, createdAt])
 }
 
+/// What brings a shop back after its phone is lost. The phone encrypts all of it
+/// first (see src/routes/safe.ts), so nobody here can read or use it.
+model ShopSafe {
+  wallet   String    @id
+  /// The shop's key, sealed with the owner's passcode.
+  backup   String?
+  lockHash String?
+  backupAt DateTime?
+  /// The names the owner gave to customers, sealed with the shop's key.
+  names    String?
+  namesAt  DateTime?
+}
+
 /// Web push subscriptions for sale alerts on the shop owner's phones.
 model PushSub {
   endpoint       String   @id

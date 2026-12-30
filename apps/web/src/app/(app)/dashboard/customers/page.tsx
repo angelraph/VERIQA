@@ -76,8 +76,8 @@ function Customers() {
       <div>
         <h1 className="text-2xl font-bold sm:text-3xl">Customers</h1>
         <p className="mt-1 max-w-2xl text-ink-500">
-          Everyone who confirmed or paid for a sale, and how often they come back. Give them names you&apos;ll recognise. Names stay on this phone
-          only. On QIE, each customer is just an anonymous ID, so their shopping stays private.
+          Everyone who confirmed or paid for a sale, and how often they come back. Give them names you&apos;ll recognise. Only you
+          can read those. On QIE, each customer is just an anonymous ID, so their shopping stays private.
         </p>
       </div>
 

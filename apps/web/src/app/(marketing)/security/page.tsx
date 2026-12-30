@@ -93,7 +93,7 @@ export default function SecurityPage() {
                 link travels in the part of the URL that browsers don&apos;t send to servers.
               </p>
               <p>
-                Phone keys stay on the phone. They are never sent to Veriga. Merchants can export their key to back it up or move it into QIE
+                Phone keys stay on the phone. Veriga never gets one it can use: a backup is locked with the owner&apos;s passcode first. Merchants can export their key to back it up or move it into QIE
                 Wallet. QIE Pass checks happen with QIE, and only a credential hash goes on-chain.
               </p>
             </div>

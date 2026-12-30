@@ -24,6 +24,7 @@ export const DEV_LINKS: NavItem[] = [
   { href: "/developers", label: "Developers", body: "API, contracts and score verification" },
   { href: "/faq", label: "FAQ", body: "Straight answers to common questions" },
   { href: "/about", label: "About", body: "Why we're building Veriga" },
+  { href: "/restore", label: "Bring my shop back", body: "Lost or changed your phone? Open your backup" },
 ];
 
 export const FOOTER_COLUMNS: { title: string; links: NavItem[] }[] = [
@@ -36,6 +37,7 @@ export const FOOTER_COLUMNS: { title: string; links: NavItem[] }[] = [
       { href: "/lend", label: "Lend to shops" },
       { href: "/pricing", label: "Pricing" },
       { href: "/onboard", label: "Open a shop" },
+      { href: "/restore", label: "Bring my shop back" },
     ],
   },
   {

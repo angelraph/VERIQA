@@ -18,7 +18,7 @@ export default function TermsPage() {
         </p>
         <h2>Your account and keys</h2>
         <p>
-          If you use a phone key, it is stored only on your device. You are responsible for backing it up. If you lose it without a backup, we
+          If you use a phone key, it is stored on your device. You are responsible for backing it up and remembering your passcode. Without them, we
           can&apos;t recover your access, although your receipts stay on the blockchain. If you use QIE Wallet, its own terms apply too.
         </p>
         <h2>Recording sales honestly</h2>

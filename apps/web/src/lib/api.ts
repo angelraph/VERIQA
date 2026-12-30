@@ -148,6 +148,12 @@ export interface ScoreProof {
 }
 
 export const fetchMerchant = (id: string) => getJson<MerchantProfile>(`/merchants/${encodeURIComponent(id)}`).catch(() => null);
+/// Like fetchMerchant, but a lost network is an error instead of "no such shop".
+export const findMerchant = (id: string) =>
+  getJson<MerchantProfile>(`/merchants/${encodeURIComponent(id)}`).catch((e) => {
+    if (/: 404$/.test(String((e as Error)?.message))) return null;
+    throw new Error("rs.offline");
+  });
 export const fetchMerchantSales = (id: string, limit = 100) =>
   getJson<{ payments: SaleRecord[] }>(`/merchants/${encodeURIComponent(id)}/payments?limit=${limit}`).then((d) => d.payments);
 export const fetchMerchantAdvances = (id: string) =>

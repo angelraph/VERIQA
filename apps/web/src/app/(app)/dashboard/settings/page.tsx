@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { encodeFunctionData } from "viem";
 import { merchantRegistryAbi } from "@veriga/shared";
 import { useShop, ShopGate } from "@/components/app/useShop";
 import { ADDR } from "@/lib/config";
 import { encodeProfile } from "@/lib/api";
-import { RewardCard, AlertsCard, BackupCard } from "@/components/app/GrowthCards";
+import { RewardCard, AlertsCard } from "@/components/app/GrowthCards";
 import { TeamCard } from "@/components/app/Team";
 import { FriendOfferCard } from "@/components/app/FriendCards";
 import { CURRENCIES, useCurrency } from "@/lib/money";
@@ -59,6 +60,14 @@ function Settings() {
         <h1 className="text-2xl font-bold sm:text-3xl">Settings</h1>
         <p className="mt-1 text-ink-500">Your shop, your identity and your key.</p>
       </div>
+
+      <Link href="/dashboard/backup" className="flex items-center justify-between gap-3 rounded-2xl bg-white p-5 ring-1 ring-ink-200/70 transition hover:ring-violet-300">
+        <span>
+          <span className="block font-semibold">Backup and safety</span>
+          <span className="text-sm text-ink-500">Bring your shop back if you lose this phone, open it on another one, and download your full history.</span>
+        </span>
+        <span className="shrink-0 font-semibold text-violet-700">Open ›</span>
+      </Link>
 
       <TeamCard id={id} shopName={m.qieName ?? m.profile.name} />
 
@@ -138,7 +147,6 @@ function Settings() {
       {id.address && <RewardCard shop={id.address} signer={id} />}
       {id.address && <FriendOfferCard shop={id.address} signer={id} />}
       <AlertsCard signer={id} />
-      {id.mode === "device" && <BackupCard />}
 
       <Card>
         <h2 className="font-semibold">Pause your shop</h2>

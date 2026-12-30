@@ -196,7 +196,7 @@ function Overview() {
         </Card>
       </div>
 
-      <BackupNudge sales={everySale.length} isDevice={id.mode === "device"} />
+      <BackupNudge sales={everySale.length} signer={id} />
       <QuietShopNudge sales={everySale} name={m.profile.name} />
       <WeeklyInsight id={id.address!} thisWeek={money.label(sum(within(sales, 7 * DAY)))} lastWeek={money.label(sum(within(sales, 14 * DAY, 7 * DAY)))} />
       <ReferralCard shop={id.address!} name={m.profile.name} />

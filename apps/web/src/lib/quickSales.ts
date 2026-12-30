@@ -58,6 +58,8 @@ function writeQueue(q: Queued[]): boolean {
 
 const drop = (id: string) => writeQueue(readQueue().filter((x) => x.id !== id));
 const mine = (shop?: string) => readQueue().filter((x) => x.shop.toLowerCase() === shop?.toLowerCase());
+/// Sales on this phone that only this key can still send.
+export const waitingFor = (address: string) => mine(address).length;
 const send = (signer: Shop, { shop: _shop, ...sale }: Queued) => postAction<{ sale: QuickSale }>("/growth/quick", signer, "quick.create", sale);
 
 /// The server looked at it and said no, so sending it again can't help.
