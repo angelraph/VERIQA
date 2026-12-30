@@ -1,16 +1,20 @@
+import type { Request } from "express";
+import { BaseError, HttpRequestError, TimeoutError } from "viem";
+import { later } from "./background";
 import { db } from "./db";
 import { logError } from "./log";
 import { pollOnce } from "./poller";
 import { PrismaRepository } from "./prismaRepository";
 
-/// Serverless replacement for an always-on poller. Before a read, the API
-/// catches up on any new Veriga events since the last block it indexed.
+/// Serverless replacement for an always-on poller. A read starts a catch-up on any
+/// new Veriga events since the last block indexed.
 ///
+/// - Behind the scenes: the reader gets what is saved already, at once.
 /// - Throttled: at most one catch-up every few seconds per instance.
 /// - Locked: a row in IndexerState acts as a lease, so two instances never
 ///   index at the same time. A stale lease (crashed instance) expires.
-/// - Bounded: a request waits at most `maxWaitMs` for the catch-up, then
-///   answers with what is already indexed while the catch-up finishes.
+/// - Bounded: where the server can't keep working after it answers, a request
+///   waits at most `maxWaitMs`.
 const MIN_INTERVAL_MS = 45_000;
 const LEASE_MS = 25_000;
 const LOCK_KEY = "syncLease";
@@ -44,17 +48,22 @@ export async function syncNow(): Promise<{ ran: boolean }> {
   }
 }
 
-export async function syncIfStale(maxWaitMs = 800): Promise<void> {
+/// QIE being slow for a moment is not a fault: the next catch-up picks up from the
+/// same block. The status page shows it if Veriga really falls behind.
+export const isNetworkHiccup = (err: unknown) => err instanceof BaseError && Boolean(err.walk((e) => e instanceof TimeoutError || e instanceof HttpRequestError));
+
+export async function syncIfStale(req?: Request, maxWaitMs = 800): Promise<void> {
   if (process.env.SYNC_ON_REQUEST !== "1") return;
   if (Date.now() - lastRun < MIN_INTERVAL_MS && !inflight) return;
   if (!inflight) {
     inflight = syncNow()
       .then(() => undefined)
-      .catch((err) => logError("sync", err))
+      .catch((err) => (isNetworkHiccup(err) ? console.warn("[sync] QIE was slow, trying again later") : logError("sync", err)))
       .finally(() => {
         lastRun = Date.now();
         inflight = null;
       });
   }
+  if (later(req, inflight)) return;
   await Promise.race([inflight, new Promise((r) => setTimeout(r, maxWaitMs))]);
 }

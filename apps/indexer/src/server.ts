@@ -47,15 +47,27 @@ app.get("/api/health", async (req, res) => {
   }
 });
 
-// On serverless hosting there is no always-on poller, so reads first catch up
-// on the chain (throttled, locked and time-bounded; see sync.ts).
+// On serverless hosting there is no always-on poller, so reads also catch up on the
+// chain, without making anyone wait (throttled and locked; see sync.ts).
 // Saving something never waits for that: only reads do.
 const catchUp: express.RequestHandler = (req, _res, next) => {
   if (req.method !== "GET") return next();
-  syncIfStale()
+  syncIfStale(req)
     .catch(() => undefined)
     .finally(() => next());
 };
+// Public pages that are the same for everyone. Vercel keeps a copy near the visitor
+// and refreshes it behind the scenes, so they open at once anywhere.
+const shared = (seconds: number, stale: number): express.RequestHandler => (_req, res, next) => {
+  const send = res.json.bind(res);
+  res.json = (body: unknown) => {
+    if (res.statusCode === 200) res.set("Cache-Control", `public, max-age=0, s-maxage=${seconds}, stale-while-revalidate=${stale}`);
+    return send(body);
+  };
+  next();
+};
+app.get(["/api/merchants", "/api/traction", "/api/growth/leaderboard", "/api/credit/book"], shared(20, 3_600));
+
 app.use(["/api/merchants", "/api/customers", "/api/traction", "/api/receipts", "/api/credit", "/api/growth"], catchUp);
 
 // Sync job from Vercel Cron, every 30 minutes (often enough to stay close to the
@@ -157,3 +169,4 @@ if (typeof require !== "undefined" && typeof module !== "undefined" && require.m
 }
 
 export { app };
+export { setWaitUntil } from "./background";

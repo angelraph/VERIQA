@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { parseEventLogs, type Log } from "viem";
 import { contractAddresses, merchantRegistryAbi, paymentReceiptsAbi, salesLedgerAbi, workingCapitalPoolAbi } from "@veriga/shared";
-import { publicClient, requireAddress } from "./chainClient";
+import { eventClient, requireAddress } from "./chainClient";
 import { PrismaRepository } from "./prismaRepository";
 import {
   handleMerchantRegistered,
@@ -34,10 +34,10 @@ export async function pollRange(repo: Repository, fromBlock: bigint, toBlock: bi
     pool: requireAddress("workingCapitalPool"),
   };
   const [registryLogs, receiptLogs, poolLogs, ledgerLogs] = await Promise.all([
-    publicClient.getLogs({ address: addresses.registry, fromBlock, toBlock }),
-    publicClient.getLogs({ address: addresses.receipts, fromBlock, toBlock }),
-    publicClient.getLogs({ address: addresses.pool, fromBlock, toBlock }),
-    contractAddresses.salesLedger ? publicClient.getLogs({ address: contractAddresses.salesLedger, fromBlock, toBlock }) : [],
+    eventClient.getLogs({ address: addresses.registry, fromBlock, toBlock }),
+    eventClient.getLogs({ address: addresses.receipts, fromBlock, toBlock }),
+    eventClient.getLogs({ address: addresses.pool, fromBlock, toBlock }),
+    contractAddresses.salesLedger ? eventClient.getLogs({ address: contractAddresses.salesLedger, fromBlock, toBlock }) : [],
   ]);
 
   const decoded: AnyDecoded[] = [
@@ -51,7 +51,7 @@ export async function pollRange(repo: Repository, fromBlock: bigint, toBlock: bi
   const timeOf = async (bn: bigint) => {
     let t = blockTimes.get(bn);
     if (!t) {
-      const block = await publicClient.getBlock({ blockNumber: bn });
+      const block = await eventClient.getBlock({ blockNumber: bn });
       t = new Date(Number(block.timestamp) * 1000);
       blockTimes.set(bn, t);
     }
@@ -136,7 +136,7 @@ export async function pollRange(repo: Repository, fromBlock: bigint, toBlock: bi
 }
 
 export async function pollOnce(repo: Repository): Promise<void> {
-  const latestBlock = await publicClient.getBlockNumber();
+  const latestBlock = await eventClient.getBlockNumber();
   const startBlock = process.env.START_BLOCK ? BigInt(process.env.START_BLOCK) : latestBlock - 1n;
   const lastProcessed = (await repo.getLastProcessedBlock(STATE_KEY)) ?? startBlock - 1n;
 

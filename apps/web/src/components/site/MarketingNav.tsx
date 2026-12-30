@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
 import { Logo } from "@/components/brand/Logo";
 import { PRODUCT_LINKS, PROOF_LINKS, DEV_LINKS, type NavItem } from "./nav";
 
@@ -83,67 +82,50 @@ export function MarketingNav() {
         </button>
       </nav>
 
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            key={open}
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.18 }}
-            className="absolute inset-x-0 top-16 hidden lg:block"
-          >
-            <div className="container-page">
-              <div className="ml-28 grid max-w-2xl grid-cols-2 gap-1 rounded-2xl border border-ink-200/70 bg-white p-3 shadow-lift">
-                {MENUS.find((m) => m.key === open)!.items.map((item) => (
-                  <Link key={item.href} href={item.href} className="group rounded-xl p-3 transition hover:bg-canvas">
-                    <div className="flex items-center gap-1.5 font-semibold text-ink-900">
-                      {item.label}
-                      <span className="text-violet-600 opacity-0 transition group-hover:opacity-100">›</span>
-                    </div>
-                    {item.body && <div className="mt-0.5 text-sm text-ink-500">{item.body}</div>}
-                  </Link>
-                ))}
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {mobile && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.22 }}
-            className="overflow-hidden border-t border-ink-200/60 bg-white lg:hidden"
-          >
-            <div className="container-page space-y-6 py-6">
-              {MENUS.map((m) => (
-                <div key={m.key}>
-                  <div className="eyebrow">{m.label}</div>
-                  <div className="mt-2 grid gap-1">
-                    {m.items.map((item) => (
-                      <Link key={item.href} href={item.href} className="rounded-lg px-1 py-2 text-base font-medium text-ink-800">
-                        {item.label}
-                      </Link>
-                    ))}
+      {open && (
+        <div key={open} className="rise absolute inset-x-0 top-16 hidden lg:block">
+          <div className="container-page">
+            <div className="ml-28 grid max-w-2xl grid-cols-2 gap-1 rounded-2xl border border-ink-200/70 bg-white p-3 shadow-lift">
+              {MENUS.find((m) => m.key === open)!.items.map((item) => (
+                <Link key={item.href} href={item.href} className="group rounded-xl p-3 transition hover:bg-canvas">
+                  <div className="flex items-center gap-1.5 font-semibold text-ink-900">
+                    {item.label}
+                    <span className="text-violet-600 opacity-0 transition group-hover:opacity-100">›</span>
                   </div>
-                </div>
+                  {item.body && <div className="mt-0.5 text-sm text-ink-500">{item.body}</div>}
+                </Link>
               ))}
-              <div className="grid grid-cols-2 gap-2 pt-2">
-                <Link href="/dashboard" className="rounded-full bg-ink-100 py-3 text-center font-semibold">
-                  Sign in
-                </Link>
-                <Link href="/onboard" className="rounded-full bg-ink-900 py-3 text-center font-semibold text-white">
-                  Open a shop
-                </Link>
-              </div>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </div>
+        </div>
+      )}
+
+      {mobile && (
+        <div className="rise border-t border-ink-200/60 bg-white lg:hidden">
+          <div className="container-page space-y-6 py-6">
+            {MENUS.map((m) => (
+              <div key={m.key}>
+                <div className="eyebrow">{m.label}</div>
+                <div className="mt-2 grid gap-1">
+                  {m.items.map((item) => (
+                    <Link key={item.href} href={item.href} className="rounded-lg px-1 py-2 text-base font-medium text-ink-800">
+                      {item.label}
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            ))}
+            <div className="grid grid-cols-2 gap-2 pt-2">
+              <Link href="/dashboard" className="rounded-full bg-ink-100 py-3 text-center font-semibold">
+                Sign in
+              </Link>
+              <Link href="/onboard" className="rounded-full bg-ink-900 py-3 text-center font-semibold text-white">
+                Open a shop
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
     </header>
   );
 }

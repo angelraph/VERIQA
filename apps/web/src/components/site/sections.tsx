@@ -2,10 +2,9 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { AnimatePresence, motion } from "framer-motion";
 import { useQuery } from "@tanstack/react-query";
 import { fetchTraction } from "@/lib/api";
-import { CountUp, Reveal } from "@/components/motion";
+import { Collapse, CountUp, Reveal } from "@/components/motion";
 import { LiveDot } from "@/components/ui";
 
 /// The diagonal violet-to-blue ribbon behind hero sections.
@@ -90,27 +89,21 @@ export function FeatureTabs({ tabs, dark = false }: { tabs: FeatureTab[]; dark?:
               <span className={`h-1.5 w-1.5 rounded-full transition ${i === active ? "bg-violet-500" : "bg-transparent"}`} />
               <span className={`font-display text-lg font-semibold ${dark ? "text-white" : "text-ink-900"}`}>{t.title}</span>
             </div>
-            <AnimatePresence initial={false}>
-              {i === active && (
-                <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.25 }} className="overflow-hidden">
-                  <p className={`mt-2 pl-3.5 leading-7 ${dark ? "text-white/70" : "text-ink-500"}`}>{t.body}</p>
-                  {t.href && (
-                    <Link href={t.href} className={`mt-2 inline-block pl-3.5 text-sm font-semibold underline underline-offset-4 ${dark ? "text-white" : "text-ink-900"}`}>
-                      Learn more
-                    </Link>
-                  )}
-                </motion.div>
+            <Collapse open={i === active}>
+              <p className={`mt-2 pl-3.5 leading-7 ${dark ? "text-white/70" : "text-ink-500"}`}>{t.body}</p>
+              {t.href && (
+                <Link href={t.href} className={`mt-2 inline-block pl-3.5 text-sm font-semibold underline underline-offset-4 ${dark ? "text-white" : "text-ink-900"}`}>
+                  Learn more
+                </Link>
               )}
-            </AnimatePresence>
+            </Collapse>
           </button>
         ))}
       </div>
       <div className={`relative grid min-h-[380px] place-items-center overflow-hidden rounded-3xl p-8 ${dark ? "bg-white/5 ring-1 ring-white/10" : "bg-brand-soft ring-1 ring-violet-100"}`}>
-        <AnimatePresence mode="wait">
-          <motion.div key={active} initial={{ opacity: 0, y: 14, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.35 }}>
-            {tabs[active].panel}
-          </motion.div>
-        </AnimatePresence>
+        <div key={active} className="rise">
+          {tabs[active].panel}
+        </div>
       </div>
     </div>
   );

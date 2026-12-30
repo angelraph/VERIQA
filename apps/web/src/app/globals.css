@@ -84,6 +84,13 @@
   .rise {
     animation: rise 0.18s ease-out both;
   }
+  [data-reveal] {
+    transition: opacity 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) var(--reveal-delay, 0s), transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) var(--reveal-delay, 0s);
+  }
+  [data-reveal="wait"] {
+    opacity: 0;
+    transform: translateY(16px);
+  }
 }
 @keyframes pop {
   from {

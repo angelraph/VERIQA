@@ -10,8 +10,8 @@ const QUEUE = "veriga.errors";
 const MAX_PER_VISIT = 5;
 const seen = new Set<string>();
 
-// Choices and browser noise, not faults.
-const IGNORE = /user rejected|user denied|ResizeObserver loop|AbortError|^Script error\.?$/i;
+// Choices, browser noise and a wallet add-on that is off. Not Veriga's faults.
+const IGNORE = /user rejected|user denied|ResizeObserver loop|AbortError|^Script error\.?$|Failed to connect to MetaMask/i;
 
 type Report = { message: string; path: string };
 

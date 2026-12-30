@@ -10,7 +10,10 @@ import { notifyMerchant } from "../growth/push";
 import { localLabel, saveLocalAmount } from "../growth/saleLocal";
 import { isWrittenDown, MAX_ONCHAIN_UNITS, MAX_RECORD_UNITS, noteTeamConfirmation } from "../growth/team";
 import { ledgerOn } from "../ledger";
+import { later } from "../background";
+import { syncNow } from "../sync";
 import { relayerClient, sendInTurn } from "./client";
+import { innerReason, recordedSale, recentlyOpened } from "./again";
 
 /// Gas relayer: merchants and customers sign with keys on their phones, and the
 /// relayer submits and pays the QIE gas. It can never act without their
@@ -109,6 +112,11 @@ relayRouter.post("/forward", async (req, res) => {
       args: [request],
     });
     if (!valid) {
+      const done = policy.functionName === "registerMerchant" ? await recentlyOpened(request.from) : null;
+      if (done) {
+        res.json({ txHash: done, call: policy.functionName });
+        return;
+      }
       res.status(400).json({ error: "signature, nonce or deadline invalid" });
       return;
     }
@@ -128,9 +136,15 @@ relayRouter.post("/forward", async (req, res) => {
       res.status(422).json({ error: "The transaction reverted on-chain.", txHash: hash });
       return;
     }
+    later(req, syncNow());
     res.json({ txHash: hash, call: policy.functionName });
   } catch (err: any) {
-    const reason = revertReason(err, "call would revert");
+    const done = policy.functionName === "registerMerchant" ? await recentlyOpened(request.from) : null;
+    if (done) {
+      res.json({ txHash: done, call: policy.functionName });
+      return;
+    }
+    const reason = (await innerReason(policy.target, request)) ?? revertReason(err, "call would revert");
     console.error("[relay] call refused:", reason);
     res.status(422).json({ error: reason });
   }
@@ -201,20 +215,34 @@ relayRouter.post("/sale", async (req, res) => {
       return;
     }
     if (receipt.status !== "success") {
+      const before = await recordedSale(b);
+      if (before) {
+        res.json({ txHash: before });
+        return;
+      }
       res.status(422).json({ error: "The sale could not be recorded on-chain.", txHash: hash });
       return;
     }
-    // Tell the owner straight away, even when they are away from the shop.
+    // Tell the owner straight away, even when they are away from the shop, and
+    // bring the sale into their lists. The customer waits for neither.
     const usd = Number(BigInt(b.amount)) / 1e6;
-    await notifyMerchant(getAddress(b.merchant), {
+    later(req, syncNow());
+    const telling = notifyMerchant(getAddress(b.merchant), {
       title: `New sale: ${local ? localLabel(local) : `$${usd.toFixed(2)}`}`,
       body: "A customer just confirmed it. It is on QIE now and nobody can erase it.",
       url: "/dashboard/today",
       tag: `sale-${b.saleRef.slice(2, 14)}`,
     });
+    if (!later(req, telling)) await telling;
     res.json({ txHash: hash });
   } catch (err: any) {
     const reason = revertReason(err, "sale would revert");
+    // The network dropped after the first try worked, and the phone sent it again.
+    const before = reason.includes("SaleRefUsed") ? await recordedSale(b) : null;
+    if (before) {
+      res.json({ txHash: before });
+      return;
+    }
     console.error("[relay] sale refused:", reason, b.merchant, b.customer);
     res.status(422).json({ error: reason });
   }
@@ -286,12 +314,13 @@ relayRouter.post("/pending", async (req, res) => {
   const local = await saveLocalAmount(merchant, saleRef, amount, b.local);
   const soldBy = await noteTeamConfirmation(merchant, saleRef, amount);
   const label = local ? localLabel(local) : `$${(Number(amount) / 1e6).toFixed(2)}`;
-  await notifyMerchant(merchant, {
+  const telling = notifyMerchant(merchant, {
     title: soldBy ? `${soldBy} sold ${label}` : `Customer confirmed ${label}`,
     body: auto || amount > MAX_ONCHAIN_UNITS ? "The customer confirmed it. It is in your sales record." : soldBy ? "The customer confirmed it. Open Veriga to save it on QIE." : "Open Veriga and approve it in your wallet to save it on QIE.",
     url: soldBy || auto || amount > MAX_ONCHAIN_UNITS ? "/dashboard/today" : "/sell",
     tag: `pending-${saleRef.slice(2, 14)}`,
   });
+  if (!later(req, telling)) await telling;
   res.json({ ok: true, auto });
 });
 

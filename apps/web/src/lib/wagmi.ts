@@ -1,6 +1,6 @@
-import { http, createConfig } from "wagmi";
+import { fallback, http, createConfig } from "wagmi";
 import { injected } from "wagmi/connectors";
-import { qieMainnet } from "@veriga/shared";
+import { qieMainnet, readUrls } from "@veriga/shared";
 
 /// QIE Wallet announces itself through EIP-6963 (rdns "me.qiewallet"), which
 /// wagmi discovers automatically alongside any other installed wallet. The
@@ -11,8 +11,10 @@ export const wagmiConfig = createConfig({
   connectors: [injected({ shimDisconnect: true })],
   multiInjectedProviderDiscovery: true,
   transports: {
-    [qieMainnet.id]: http(process.env.NEXT_PUBLIC_QIE_RPC || qieMainnet.rpcUrls.default.http[0]),
+    [qieMainnet.id]: fallback(readUrls(process.env.NEXT_PUBLIC_QIE_RPC).map((u) => http(u, { timeout: 6_000, retryCount: 0 })), { retryCount: 1 }),
   },
+  // How often to look for a finished transaction.
+  pollingInterval: 1_500,
   ssr: true,
 });
 

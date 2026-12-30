@@ -33,6 +33,6 @@ fxRouter.get("/", async (_req, res) => {
     res.json({ base: "USD", rates: { USD: 1 }, updatedAt: null, stale: true });
     return;
   }
-  res.setHeader("Cache-Control", "public, max-age=600");
+  res.setHeader("Cache-Control", "public, max-age=600, s-maxage=1800, stale-while-revalidate=21600");
   res.json({ base: "USD", rates: c.rates, updatedAt: c.updatedAt, stale: Date.now() - c.fetchedAt > TTL_MS });
 });
