@@ -217,6 +217,7 @@ export function useQuickSales(signer: Shop, forShop?: string) {
     all: [...waiting.filter((w) => !known.has(w.id)), ...saved],
     sellers: q.data?.sellers ?? {},
     locked: !auto && !q.data,
+    loaded: Boolean(q.data) || q.isError,
     loading: q.isFetching,
     error: q.error,
     open: () => (opened ? void q.refetch() : setOpened(true)),

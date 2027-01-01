@@ -19,6 +19,7 @@ import { fetchLiveInsight } from "@/lib/api";
 import { InstallApp } from "@/components/InstallApp";
 import { YourMoney } from "@/components/app/YourMoney";
 import { useCustomerNames } from "@/lib/customerNames";
+import { GoalCard, YearCard } from "@/components/app/NewYear";
 import { ReferralCard, BackupNudge, QuietShopNudge } from "@/components/app/GrowthCards";
 
 const DAY = 86_400_000;
@@ -44,13 +45,15 @@ export default function DashboardPage() {
 }
 
 function Overview() {
-  const { id, m, sales } = useShop();
+  const { id, m, sales, salesLoading } = useShop();
   const quick = useQuickSales(id);
   const { nameOf } = useCustomerNames(id.address);
   const money = useMoney();
   const [range, setRange] = useState<7 | 30>(30);
   const own = useMemo(() => quick.all.filter((s) => !s.cancelledAt), [quick.all]);
   const everySale = useMemo<AnySale[]>(() => [...sales, ...own], [sales, own]);
+  // Both lists are in, so a total shown now won't jump a moment later.
+  const counted = !salesLoading && (quick.locked || Boolean(quick.loaded));
   const sum = (xs: AnySale[]) => xs.reduce((a, s) => a + money.of(s), 0);
 
   const today = useMemo(() => {
@@ -140,6 +143,8 @@ function Overview() {
 
       <JoinRequests id={id} />
       <TeamQuestion />
+      <GoalCard shop={id.address!} sales={everySale} ready={counted} secret={quick} />
+      <YearCard shop={id.address!} name={m.profile.name || m.qieName || "My shop"} city={m.profile.city} since={m.indexed?.createdAt} score={m.indexed?.trustScore ?? 0} confirmed={sales} own={own} ready={counted && Boolean(m.indexed)} secret={quick} />
 
       <div className="grid gap-5 lg:grid-cols-[1.5fr_1fr]">
         <Card>
