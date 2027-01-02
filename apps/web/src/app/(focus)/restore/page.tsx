@@ -342,7 +342,7 @@ function FindShop({ pick }: { pick: (s: { wallet: string; name: string }) => voi
         .slice(0, 6)
     : [];
   return (
-    <div>
+    <div className="min-w-0">
       <div className="font-semibold">{t("rs.byName")}</div>
       <p className="mt-1 text-sm text-ink-500">{t("rs.byNameBody")}</p>
       <input ref={box} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("rs.namePh")} aria-label={t("rs.namePh")} className="input mt-3 w-full" autoComplete="organization" />

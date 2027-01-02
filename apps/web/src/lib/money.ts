@@ -150,7 +150,11 @@ export function useMoney() {
   const totalOf = (usd: number, typed?: Record<string, { amount: number; usd: number }>) => {
     if (currency === "USD" || !rate) return usd;
     const t = typed?.[currency];
-    return t ? t.amount + Math.max(0, usd - t.usd) * rate : usd * rate;
+    if (!t) return usd * rate;
+    // The server rounds dollars to the cent. Less than that left over is only
+    // rounding, and would show as ₦7 that nobody paid.
+    const rest = usd - t.usd;
+    return t.amount + (rest >= 0.01 ? rest * rate : 0);
   };
   const total = (...args: Parameters<typeof totalOf>) => label(totalOf(...args));
   const toUSD = (local: number) => (rate ? local / rate : undefined);
